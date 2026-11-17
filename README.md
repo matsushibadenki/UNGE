@@ -156,7 +156,7 @@ Definitionごとの入力/出力値マップSchemaとRust検証APIを追加し�
 
 [GPU / Surfaceの診断・通常描画と連続操作のCPU計測](docs/RENDER_PROFILING.md)
 
-[設定パネルのドッキング・フローティングと配置の保存／復元](docs/PANEL_DOCKING.md)
+Tauri サンプルでは、キャンバスと設定画面を独立した WebviewWindow として開きます。キャンバスのコンテキストメニューから編集を選ぶと、設定ウインドウにフォームが開きます。
 
 [ノード移動の検証最適化と編集時間の計測](docs/PLACEMENT_EDITS.md)
 

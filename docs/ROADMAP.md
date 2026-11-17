@@ -293,3 +293,9 @@
 
 - 🟢 [Done] ノード、ポート、エッジ、グループ、ステージに専用の右クリックメニューを追加。既存の編集Command・プロパティフォームを再利用し、右ドラッグのパンを維持。[操作と取り込み](CANVAS_CONTEXT_MENU.md)。
 - ⭕️ [Pending] Windows／Linuxでのネイティブメニューの表示と入力。
+
+## 2026-11-16 — stable依存の定期更新
+
+- 🟢 [Done] uuid 1.29.2を採用。macOSで標準・all-features各195件とACX再送、Schema、バックアップを検証。[更新記録](DEPENDENCY_UPDATES.md)。
+- 🟠 [Next] Tauri/Wry一式、wgpu 30.0.2、互換な推移依存候補を検証単位ごとに進める。
+- ⭕️ [Pending] 他OS、WASM、最低Rust版での実機検証。

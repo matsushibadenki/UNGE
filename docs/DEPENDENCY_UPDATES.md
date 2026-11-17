@@ -201,3 +201,13 @@ TypeScript 7.0.2とjsonschema 4.26.0は公式npm／PyPIで引き続き最新stab
 English: From a clean tree, this batch updates only uuid 1.29.0→1.29.1, flate2 1.1.10→1.1.11 and cc 1.10.0→1.11.1 after checking official sources/changelogs and registry metadata for 455 crate names. UUID v4/serde sources remain identical; v7 fixes and borsh deprecation do not enable new UNGE features. flate2 fixes stream/header/flush handling and rejects truncated write streams. Independent Python/Rust gzip/zlib/deflate checks pass 33 cases in each direction, alongside 1,000 UUID roundtrips and a C compile/link/call. Both workspace configurations pass 188 tests; strict Clippy, formatting, 17 contracts, eight schema tests, seven ACX stdio tests, twelve backup tests, strict TypeScript and headless output 42 pass. Exact pins and wire/storage contracts remain unchanged. Tauri/Wry, wgpu and other candidates require separate validated batches; direct schemars 1.2.3 migration is already complete. GPU/Surface/input manual checks were not repeated; other platforms/CPUs, WASM and minimum toolchains remain unverified. No full latest-version or performance claim is made.
 
 简体中文：从clean工作区开始，核对455种crate的官方注册表metadata及采用版本的官方源码／变更记录后，仅更新uuid 1.29.0→1.29.1、flate2 1.1.10→1.1.11和cc 1.10.0→1.11.1。UUID v4／serde源码与前版相同；v7修正及borsh弃用未启用新功能。flate2修正stream／header／flush边界并拒绝截断write stream。Python／Rust的gzip／zlib／deflate双向各33项、1,000次UUID往返及C编译／链接／调用均通过。两种workspace配置各188项测试、严格Clippy、格式、17项契约、8项Schema、7项ACX stdio、12项备份、strict TypeScript及headless输出42通过。exact pin及wire／存储契约不变。Tauri/Wry、wgpu等候选需分批验证，直接schemars 1.2.3已完成迁移。此次未重复GPU／Surface／输入手动检查，其他平台／CPU、WASM及最低工具链仍未验证。不代表全部依赖最新版或性能认证。
+
+## 2026-11-16 — UUIDパッチ
+
+uuid 1.29.1 → 1.29.2（MSRV 1.89.0）。公式リリースの主な変更はjs featureのwasm64対応。macOSのUUID利用経路はworkspaceテスト、契約生成とACX再送で確認した。[公式リリース](https://github.com/uuid-rs/uuid/releases/tag/v1.29.2)
+
+標準・all-features各195件、厳格Clippy（標準）、fmt、17生成契約、Schema8件、ACX7件、バックアップ12件、headless例が成功。公式レジストリでCargo依存455種、TypeScript 7.0.2、jsonschema 4.26.0を確認した。Tauri/Wryの候補は一式でのネイティブ操作検証、wgpu 30.0.2はAPI移行と実GPU検証が必要。互換な推移依存の候補は一次資料と関連回帰を確認する別バッチに残した。[候補・MSRV・保留理由](dependencies/2026-11-16-audit.json)
+
+English: uuid 1.29.2 adds wasm64 support for the js feature upstream. Both macOS workspace configurations passed 195 tests each. Strict Clippy, formatting, contract generation, schema, ACX replay, backup and headless checks passed. wasm64, other platforms and minimum toolchains remain unverified.
+
+简体中文：uuid更新至1.29.2，上游为js feature增加wasm64支持。macOS两种workspace配置各195项测试通过，严格Clippy、格式、契约生成、Schema、ACX重放、备份和headless检查均通过。wasm64、其他平台与最低工具链仍待验证。

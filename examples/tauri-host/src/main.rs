@@ -270,38 +270,20 @@ fn main() {
                     },
                 )
                 .map_err(|e| e.message)?;
-            let unified = cfg!(target_os = "macos")
-                && !std::env::args().any(|arg| arg == "--separate-windows");
-            let composition = workspace::Composition::new(unified);
-            let preferences_path = if unified {
-                if let Some(path) = std::env::var_os("UNGE_PANEL_PREFERENCES") {
-                    Some(std::path::PathBuf::from(path))
-                } else {
-                    match app.path().app_config_dir() {
-                        Ok(path) => Some(path.join("panel-layout.json")),
-                        Err(error) => {
-                            eprintln!("panel preferences path: {error}");
-                            None
-                        }
-                    }
-                }
-            } else {
-                None
-            };
-            app.manage(panel_preferences::Store::load(preferences_path));
-            let canvas = tauri::WindowBuilder::new(app, composition.canvas_label())
-                .title("UNGE")
-                .inner_size(if unified { 1440. } else { 1280. }, 800.)
-                .min_inner_size(720., 400.)
-                .visible(false)
-                .build()?;
-            if unified
-                && let Err(error) = app
-                    .state::<panel_preferences::Store>()
-                    .restore(&canvas, [720., 400.])
-            {
-                eprintln!("workspace restore: {error}");
-            }
+            let composition = workspace::Composition::new(false);
+            app.manage(panel_preferences::Store::load(None));
+            let canvas = tauri::WebviewWindowBuilder::new(
+                app,
+                composition.canvas_label(),
+                tauri::WebviewUrl::App("canvas.html".into()),
+            )
+            .title("UNGE")
+            .inner_size(1280., 800.)
+            .min_inner_size(720., 400.)
+            .visible(false)
+            .build()?;
+            // The canvas uses a native wgpu surface. Keep its WebView off that surface.
+            canvas.as_ref().hide()?;
             app.manage(composition);
             app.manage(context_menu::Actions::default());
             let size = canvas.inner_size()?;
@@ -312,28 +294,15 @@ fn main() {
             engine
                 .attach_renderer("controls", renderer)
                 .map_err(|e| e.message)?;
-            if unified {
-                let composition = app.state::<workspace::Composition>();
-                let layout = composition.layout([size.width, size.height], canvas.scale_factor()?);
-                canvas.add_child(
-                    tauri::webview::WebviewBuilder::new(
-                        "controls",
-                        tauri::WebviewUrl::App("index.html".into()),
-                    ),
-                    tauri::PhysicalPosition::new(layout.graph[0] as i32, 0),
-                    tauri::PhysicalSize::new(layout.panel[0], layout.panel[1]),
-                )?;
-            } else {
-                tauri::WebviewWindowBuilder::new(
-                    app,
-                    "controls",
-                    tauri::WebviewUrl::App("index.html".into()),
-                )
-                .title("UNGE")
-                .inner_size(380., 720.)
-                .min_inner_size(320., 400.)
-                .build()?;
-            }
+            tauri::WebviewWindowBuilder::new(
+                app,
+                "controls",
+                tauri::WebviewUrl::App("index.html".into()),
+            )
+            .title(workspace::panel_title(unge_core::Locale::En))
+            .inner_size(380., 720.)
+            .min_inner_size(320., 400.)
+            .build()?;
             app.wry_plugin(input::InputBridge {
                 app: app.handle().clone(),
                 engine: engine.clone(),
@@ -418,14 +387,16 @@ fn main() {
             {
                 redraw(window.app_handle());
             }
-            if (window.label() == "controls" || window.label() == "workspace")
+            if matches!(window.label(), "controls" | "workspace" | "canvas")
                 && matches!(event, tauri::WindowEvent::Destroyed)
             {
                 if let Some(inspector) = window.app_handle().get_window("inspector") {
                     let _ = inspector.destroy();
                 }
                 let _ = window.state::<Engine>().remove_view("controls");
-                if let Some(canvas) = window.app_handle().get_window("canvas") {
+                if window.label() != "canvas"
+                    && let Some(canvas) = window.app_handle().get_window("canvas")
+                {
                     let _ = canvas.close();
                 }
             }

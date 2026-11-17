@@ -27,6 +27,13 @@ pub fn on_menu_event(app: &tauri::AppHandle, event: MenuEvent) {
         Some(action)
     });
     if let (Some(action), Some(view)) = (action, app.get_webview("controls")) {
+        if matches!(
+            action["kind"].as_str(),
+            Some("properties" | "move" | "group_name" | "browse" | "zoom")
+        ) && let Some(window) = app.get_webview_window("controls")
+        {
+            let _ = window.set_focus();
+        }
         let _ = view.emit("unge://canvas-action", action);
     }
 }
