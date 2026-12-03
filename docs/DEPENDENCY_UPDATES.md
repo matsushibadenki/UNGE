@@ -211,3 +211,55 @@ uuid 1.29.1 → 1.29.2（MSRV 1.89.0）。公式リリースの主な変更はjs
 English: uuid 1.29.2 adds wasm64 support for the js feature upstream. Both macOS workspace configurations passed 195 tests each. Strict Clippy, formatting, contract generation, schema, ACX replay, backup and headless checks passed. wasm64, other platforms and minimum toolchains remain unverified.
 
 简体中文：uuid更新至1.29.2，上游为js feature增加wasm64支持。macOS两种workspace配置各195项测试通过，严格Clippy、格式、契约生成、Schema、ACX重放、备份和headless检查均通过。wasm64、其他平台与最低工具链仍待验证。
+
+## 2026-11-23 — ビルド・整数表記・CRC・UUID
+
+開始時の作業ツリーはclean。公式crates.ioで直接・推移・開発・ビルド・OS別依存455種のstable候補とMSRVを確認した。採用した4解決版を表に示す。選定はprereleaseとyankを除外した。[全候補・採用版・保留条件](dependencies/2026-11-23-audit.json)。
+
+| 依存 | 更新前 | 採用stable | 公式MSRV |
+|---|---|---|---|
+| cc | 1.11.1 | 1.11.3 | 1.65.0 |
+| itoa | 1.0.18 | 1.0.19 | 1.68 |
+| crc32fast | 1.5.4 | 1.5.5 | 1.63 |
+| uuid | 1.29.2 | 1.29.3 | 1.89.0 |
+
+ccの公式CHANGELOGでは、1.11.2にGCC／AddressSanitizerの変数統合への対処とtarget情報更新、1.11.3にMSVC archiver引数やUnix Debug環境表示の文書修正がある。itoaの公式releaseは非定数u32／u64／u128のno-panicリンク修正。crc32fastの公式ソース差分はAArch64 PMULLを使う複数stream処理を追加。uuidの公式releaseはserde byte sequence受入れ・deserializer整理、atomicsのない組み込みtargetの対応を含む。4件とも既存の依存範囲で解決し、アプリ側のAPI移植は不要だった。[cc release](https://github.com/rust-lang/cc-rs/releases/tag/cc-v1.11.3)、[itoa release](https://github.com/dtolnay/itoa/releases/tag/1.0.19)、[crc32fast公式配布](https://crates.io/api/v1/crates/crc32fast/1.5.5/download)、[uuid release](https://github.com/uuid-rs/uuid/releases/tag/v1.29.3)。
+
+macOS arm64／Rust 1.99.1でCRC4,320入力を独立したIEEE CRC32のbit計算と照合した。16段階のalignment、0〜256byteと最大262,144byteの境界値について、one-shot・7byte分割・combineの3経路を検証。itoaは20,006個のsigned／unsigned 128bit整数表記を標準formatと照合し、UUIDは1,000回のv4／文字列／serde往復と不正JSON拒否を確認。ccによるCコンパイル／リンク／Rust呼出しは42を返した。[再現用ソースと結果](dependencies/2026-11-23-probe.json)。
+
+標準・all-featuresのworkspaceテストは各195件成功（失敗0、ignored 7）。両構成all-targets Clippy（-D warnings）、cargo fmt／fmt check、17生成契約一致、Schema8件、ACX実stdio7件、バックアップ12件、TypeScript 7.0.2 strict、headlessの42、diff checkが成功。検証用Pythonのjsonschema不足は、一時venvへ公式stable 4.26.0を導入して解消し、関連検査を再実行して成功した。公式npm／PyPIでTypeScript 7.0.2／jsonschema 4.26.0も確認した。ignoredのうち3件は親テストから実行する補助入口、4件は今回未実行の既存GPUテスト。
+
+Tauri 2.12.7／runtime-wry 2.12.5／build 2.7.6、pollster 1.0.3、wgpu 30.0.2などの候補は、一次資料確認・API移行・関連するnative Surface／入力／メニュー／共有保存／実GPU検証を伴う別バッチで進める。Tauri・cosmic-text・schemarsのexact pinは各組合せの検証まで維持する。crc32fastの現在の依存経路はTauriのPNG／icon処理。GPU実装と描画依存の移行は今回未実施で、GPU／Surface／native入力を再検証していない。Windows/MSVC、Linux、WASM、他CPU、最低Rust版はPending。既知のblock 0.1.6将来Rust互換性警告は継続する。
+
+English: This batch updates cc 1.11.1→1.11.3, itoa 1.0.18→1.0.19, crc32fast 1.5.4→1.5.5 and uuid 1.29.2→1.29.3 after auditing 455 registry crate names and reviewing official releases/distributed sources. The macOS arm64 probe passes 4,320 CRC inputs in three modes against an independent bitwise reference, 20,006 integer-format comparisons, 1,000 UUID roundtrips, invalid UUID rejection and a C compile/link/call returning 42. Desktop-stack, pollster and wgpu candidates require their respective follow-up validation. Other platforms/CPUs, minimum toolchains, embedded-specific changes and the optional no-panic link configuration remain unverified. Both workspace configurations pass 195 tests and strict all-targets Clippy. Formatting, 17 generated contracts, eight schema tests, seven ACX stdio tests, twelve backup tests, strict TypeScript and headless output 42 pass. A temporary venv supplied missing jsonschema 4.26.0 and the checks passed on retry. GPU/Surface/input checks were not repeated.
+
+简体中文：核对455种crate的官方stable候选及采用版本的release／发布源码后，更新cc 1.11.1→1.11.3、itoa 1.0.18→1.0.19、crc32fast 1.5.4→1.5.5及uuid 1.29.2→1.29.3。macOS arm64独立验证通过4,320个CRC输入的三种模式与逐bit参考计算对照、20,006项整数格式、1,000次UUID往返、不合法UUID拒绝及C编译／链接／调用42。桌面依赖组、pollster及wgpu候选需分别继续验证。其他平台／CPU、最低工具链、嵌入式专用修改及可选no-panic链接配置尚未验证。两种workspace配置各195项测试及严格all-targets Clippy、格式、17项生成契约、8项Schema、7项ACX stdio、12项备份、strict TypeScript和headless输出42通过。在临时venv补充缺少的jsonschema 4.26.0后，相关检查重试通过。此次未重复GPU／Surface／输入检查。
+
+## 2026-11-30 — Tauri一式のstable移行
+
+開始時に残っていた11月23日のCargo.lock／文書／監査ファイルの変更を保護し、その状態から差分を作成した。今回の単位はTauri・Wry・Taoと必須の推移依存。直接・推移・開発・ビルド・OS別を含む更新前455種、更新後との和集合460種の公式レジストリ候補を確認した。[全候補・採用版・MSRV・保留理由](dependencies/2026-11-30-audit.json)、[今回だけのlock差分](dependencies/2026-11-30-lock-changes.json)、[新規解決73版の公式metadata](dependencies/2026-11-30-resolved.json)。prerelease／yankは採用していない。
+
+| 依存 | 更新前 | 採用stable |
+|---|---|---|
+| tauri | 2.12.4 | 2.13.0 |
+| tauri-runtime / tauri-runtime-wry | 2.12.2 | 2.13.0 |
+| tauri-build / codegen / macros | 2.7.3 | 2.8.0 |
+| tauri-utils | 2.10.2 | 2.11.0 |
+| wry | 0.57.0 | 0.58.2 |
+| tao | 0.37.1 | 0.38.0 |
+
+この組の公式MSRVはRust 1.92。検証環境は1.99.1で、1.92そのものの認定ではない。ホストの3つのexact pinを上表へ更新し、pin自体は維持した。過去にruntime trait／codegenの混在で失敗したため、build系も同時に解決する。現在のInputBridge、独立したキャンバス／設定WebviewWindow、共有Engineのコードは変更せずコンパイル・操作検証が成功した。coreへのUI／GPU依存追加、Document／Receipt／IPC／Schema契約変更はない。
+
+一次資料：[Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0)、[Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2)、[Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0)。Tauriにはメニュー関連API追加、WryにはmacOSのscheme／IPC handler等の寿命管理修正、TaoにはGTK更新とWindowsイベント処理修正がある。Linux側はGTK 0.19／glib系0.22／WebKit2GTK 3等へ移る。macOSでこれらのOS固有実行経路を検証済みとはしない。HTML／設定／iconの推移依存も親の要求範囲に沿って解決し、ホストビルドと実WebViewで確認した。各解決版のMSRVはリンクした公式metadataを参照。
+
+標準／all-featuresのworkspaceテスト各195件、両構成のall-targets厳格Clippy、fmt／fmt check、17生成契約、Schema8件、ACX stdio7件、バックアップ12件、headlessの42、TypeScript 7.0.2 strict、UI4群の3言語回帰とCIのJS構文検査が成功。公式npm／PyPIでもTypeScript 7.0.2／jsonschema 4.26.0を確認し指定を維持した。[検証一覧・再試行・制限](dependencies/2026-11-30-verification.json)。GPUのprofileテストは最初にターゲット名を誤記し、正しい`--test profile`で再実行成功した。
+
+実Metalのignored GPU4件が成功。native Surfaceはダーク／ライト×3言語×2ズーム、12条件×30＝360フレーム、スキップ0、欠字／GPU validationエラーなし。[生データ](dependencies/2026-11-30-surface.json)。debug buildの機能検証であり性能認定ではない。検証専用アプリでノード選択／移動、nativeメニューのUndo、3言語GPU文字、設定WebView表示、lightテーマ、追加／Undoによる共有revision更新を確認した。別の一時Documentでは、Tauriを2回起動してDocument／revision 1／値42／元Receipt／execute再送結果の一致を確認し、二重実行なし。CUAのstdio起動アプリへの座標入力は失敗したため通常起動で操作を検証した。キーボードショートカットとWebView内の言語ドロップダウン変更は今回認定していない。
+
+- 🟢 [Done] macOSにおける上表の一式更新、Cargo.lock、native Surface／ポインター／メニュー／WebView／再起動再送の検証。
+- 🟠 [Next] wgpu 27.0.1→30.0.2、pollster 1.0.1→1.0.3と残る候補を、一次資料確認・API移行・関連回帰の別単位で進める。描画／文字／Schemaの既存pinと親major制約は維持した。
+- ⭕️ [Pending] Windows／Linux／mobile、WASM、他CPU、最低Rust版、署名配布・実マルチモニター／物理トラックパッド。既知のblock 0.1.6将来Rust警告はwgpu／Metal経由で残る。旧dock／reparent構成の検証は今回の独立ウインドウ構成の認定に含めない。
+
+English: The coordinated desktop stack now resolves Tauri/runtime 2.13.0, build/codegen/macros 2.8.0, utils 2.11.0, Wry 0.58.2 and Tao 0.38.0. Exact pins and existing November 23 changes are preserved. Published MSRV is 1.92; validation used Rust 1.99.1 on macOS, with no application API edits. The linked audit covers 460 before/after crate names; 73 new resolutions are stable and not yanked. Both workspace configurations pass 195 tests and strict Clippy; formatting, 17 contracts, eight schema tests, seven ACX tests, twelve backup tests, strict TypeScript and three-language UI checks pass. Four real-Metal tests and 360 native Surface frames pass. Native pointer drag/menu Undo, three-language canvas text, Settings WebView/theme/add/Undo and shared revision updates were observed. Restart preserves the original receipt and execute replay without duplicate execution. Native keyboard shortcuts and WebView language-dropdown changes were not certified. Other target runtimes, minimum toolchains and distribution remain Pending; wgpu/pollster and unrelated candidates stay separate batches. Sources, retries and target limits are linked above.
+
+简体中文：桌面依赖组统一更新为Tauri/runtime 2.13.0、build/codegen/macros 2.8.0、utils 2.11.0、Wry 0.58.2及Tao 0.38.0。保留exact pin及11月23日已有修改。官方MSRV为1.92，实际在macOS／Rust 1.99.1验证，无需修改应用API。审计覆盖更新前后460种crate，73个新解決版本均为未yank的stable。两种workspace配置各195项测试及严格Clippy、格式、17项契约、8项Schema、7项ACX、12项备份、strict TypeScript与三语言UI检查通过。实际Metal四项测试及native Surface 360帧通过。已观察指针拖动／菜单撤销、三语言画布文字、设置WebView／主题／添加／撤销与共享revision更新。重启后原Receipt与execute重放保持一致，无重复执行。此次未认证原生键盘快捷键及WebView语言下拉切换。其他平台运行路径、最低工具链和正式发布为Pending；wgpu／pollster及其他候选继续分批验证。一次资料、重试与限制见以上记录。

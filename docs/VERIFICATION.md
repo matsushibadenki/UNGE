@@ -554,3 +554,28 @@ uuid 1.29.1、flate2 1.1.11、cc 1.11.1、Rust 1.99.1／macOSでworkspace標準�
 
 - macOSのTauriテストアプリで、ノード横のフォームから数値を変更して保存、ステージのクリック位置に加算ノードを追加、エッジの接続解除、グループの折りたたみ、折りたたんだカードの出力からポートメニューで接続を確認。
 - Rustワークスペース195件、Clippy、Metal実GPUのignoredテスト4件が成功。折りたたみ後の曲線・ポート・グループ・ノード・ステージの判定、HiDPIでのフォーム配置と入力除外も検証。
+
+## 2026-11-23 — ビルド・整数表記・CRC・UUID
+
+Rust 1.99.1／macOS arm64、cc 1.11.3／itoa 1.0.19／crc32fast 1.5.5／uuid 1.29.3。workspace標準・all-features各195件成功（失敗0、ignored 7）、両構成all-targets Clippy（-D warnings）、fmt／fmt check、17契約一致、Schema8件、ACX実stdio7件、バックアップ12件、TypeScript 7.0.2 strict、headlessの42が成功。初回Python検査はjsonschema不足で停止し、一時venvに4.26.0を導入して再実行成功。独立CRC4,320入力×3経路、整数表記20,006件、UUID1,000往復と不正入力拒否、Cコンパイル／リンク／Rust呼出しも成功。[再現用ソース](dependencies/2026-11-23-probe.json)。実GPU4件・Surface／native入力は今回未実行。ignored補助入口3件は親テストから実プロセスで実行する。既知のblock将来Rust警告、他OS／CPU／WASM／最低Rust版の未検証を記録した。
+
+## 2026-11-30 — Tauri 2.13 / Wry 0.58.2 / Tao 0.38
+
+macOS arm64／Apple M4 Metal／Rust 1.99.1。workspace標準・all-features各195件、両構成all-targets Clippy（-D warnings）、fmt／fmt check、17契約、Schema8件、ACX7件、バックアップ12件、TypeScript strict、headless42、4群の3言語UI・JS構文チェックが成功。実GPUはrender2件／themes1件／profile1件が成功（最初の誤ったprofilerターゲット指定を訂正）。[検証記録](dependencies/2026-11-30-verification.json)。
+
+native Surfaceは両テーマ×3言語×2ズームの360フレーム、スキップ0、欠字／GPUエラーなし。[debug機能検証の生データ](dependencies/2026-11-30-surface.json)。検証用通常起動アプリでポインター選択・移動、メニューUndo、3言語文字、独立Settings WebView、lightテーマ、ノード追加／Undoとrevision更新を目視した。別の一時保存状態で再起動後のDocument／revision／値42／元Receipt／execute再送結果の一致も成功。stdio起動へのCUA座標入力は利用できず、通常起動で操作を確認。キーボードショートカット／WebView言語ドロップダウン変更、他OS／CPU／最低Rust版／署名配布／物理入力条件は未認定。block 0.1.6の将来Rust警告は残る。
+
+English: Both 195-test configurations, strict Clippy, contracts/ACX/backup/TypeScript/UI checks, four real-GPU tests, 360 native Surface frames and durable receipt replay pass on macOS. Pointer/menu/WebView editing is observed; keyboard shortcuts, WebView language-dropdown changes, other targets and minimum toolchains are not certified.
+
+简体中文：macOS两种配置各195项测试、严格Clippy、契约／ACX／备份／TypeScript／UI、实际GPU四项、native Surface 360帧及持久化Receipt重放通过。已观察指针／菜单／WebView编辑；未认证键盘快捷键、WebView语言下拉切换、其他平台及最低工具链。
+
+## 2026-12-03 キャンバスの操作フィードバック
+
+- Rustワークスペース196件、Clippy、Metal実GPUテスト4件成功。
+- CanvasMotionの追加検知、選択、時間経過での消去、Documentの配置維持を回帰テスト。
+- 独立WebviewWindowのテストアプリを起動し、右クリックで加算を追加、ノードを選択、数値出力から新しい加算入力へドラッグして接続線が表示されることを確認。短時間の効果の全フレームをUIスクリーンショットで記録する検証は実施していない。
+
+## 2026-12-03 グループ切替とSimple仕上げ
+
+- Rustワークスペース197件、Clippy、Metal実GPUテスト4件成功。クロスフェードの不透明度と文字描画順、動きを減らす設定での中止を追加検証。
+- macOSの独立WebviewWindowでSimple仕上げのボタンとスライダーをダーク／ライトで表示確認。グループの折りたたみ・展開を操作し、フェード途中と完了後のカード・ポート・接続線の表示を確認。

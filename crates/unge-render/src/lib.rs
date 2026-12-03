@@ -17,3 +17,6 @@ pub use scene::*;
 pub use surface::*;
 pub use theme::*;
 pub use wgpu;
+
+mod motion;
+pub use motion::CanvasMotion;

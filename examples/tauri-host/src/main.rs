@@ -196,6 +196,14 @@ fn redraw(app: &tauri::AppHandle) {
         }
     }
 }
+#[tauri::command]
+fn set_reduced_motion(
+    webview: tauri::Webview,
+    engine: tauri::State<'_, Engine>,
+    reduced: bool,
+) -> std::result::Result<(), unge_tauri::ApiError> {
+    engine.set_reduced_motion(webview.label(), reduced)
+}
 fn main() {
     let mut context = tauri::generate_context!();
     if std::env::args().any(|arg| arg == "--benchmark-surface") {
@@ -218,6 +226,7 @@ fn main() {
         .on_menu_event(context_menu::on_menu_event)
         .invoke_handler(tauri::generate_handler![
             unge_tauri::dispatch,
+            set_reduced_motion,
             unge_tauri::inspect,
             unge_tauri::node_properties,
             unge_tauri::selection_summary,

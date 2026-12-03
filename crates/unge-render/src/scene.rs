@@ -229,7 +229,7 @@ fn elapsed_ms(start: Option<Instant>) -> f64 {
     start.map_or(0., |s| s.elapsed().as_secs_f64() * 1000.)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Scene {
     /// Linear RGBA, matching the target's GPU colour space.
     pub background: [f32; 4],
@@ -659,6 +659,105 @@ impl SceneIndex {
         } else {
             edge.points
         }
+    }
+    pub(crate) fn node_ids(&self) -> BTreeSet<Id> {
+        self.nodes.keys().copied().collect()
+    }
+    pub(crate) fn edge_ids(&self) -> BTreeSet<Id> {
+        self.edges.keys().copied().collect()
+    }
+    pub(crate) fn node_pulse(
+        &self,
+        id: Id,
+        collapsed: &BTreeSet<Id>,
+        scene: &mut Scene,
+        t: f32,
+        zoom: f32,
+    ) -> bool {
+        let layout = self.collapsed_layout(collapsed, &Preview::default());
+        let Some(node) = self.nodes.get(&id) else {
+            return false;
+        };
+        let rect = layout
+            .hidden
+            .get(&id)
+            .map(|group| layout.cards[group])
+            .unwrap_or(node.rect);
+        let pad = (2. + 7. * t) / zoom;
+        let color = [0.35, 0.6, 1., (1. - t) * 0.7];
+        for (a, b) in [
+            (
+                [rect.x - pad, rect.y - pad],
+                [rect.x + rect.width + pad, rect.y - pad],
+            ),
+            (
+                [rect.x - pad, rect.y + rect.height + pad],
+                [rect.x + rect.width + pad, rect.y + rect.height + pad],
+            ),
+            (
+                [rect.x - pad, rect.y - pad],
+                [rect.x - pad, rect.y + rect.height + pad],
+            ),
+            (
+                [rect.x + rect.width + pad, rect.y - pad],
+                [rect.x + rect.width + pad, rect.y + rect.height + pad],
+            ),
+        ] {
+            scene.quads.push(Quad::line(a, b, color));
+        }
+        true
+    }
+    pub(crate) fn edge_pulse(
+        &self,
+        id: Id,
+        collapsed: &BTreeSet<Id>,
+        scene: &mut Scene,
+        t: f32,
+        zoom: f32,
+    ) -> bool {
+        let Some(edge) = self.edges.get(&id) else {
+            return false;
+        };
+        let layout = self.collapsed_layout(collapsed, &Preview::default());
+        let from = layout.hidden.get(&edge.from.0);
+        let to = layout.hidden.get(&edge.to.0);
+        if from.is_some() && from == to {
+            return false;
+        }
+        let anchors = layout
+            .ports
+            .values()
+            .flatten()
+            .map(|p| ((p.node, p.output, p.index), p.anchor))
+            .collect();
+        let points = self.edge_points(
+            edge,
+            &Preview::default(),
+            &layout.hidden,
+            &layout.cards,
+            &anchors,
+            from.is_some() || to.is_some(),
+        );
+        push_curve(scene, points, zoom, [0.55, 0.8, 1., (1. - t) * 0.85]);
+        let u = 1. - t;
+        let p: [f32; 2] = std::array::from_fn(|i| {
+            u * u * u * points[0][i]
+                + 3. * u * u * t * points[1][i]
+                + 3. * u * t * t * points[2][i]
+                + t * t * t * points[3][i]
+        });
+        let radius = 5. / zoom;
+        scene.quads.push(Quad::rectangle(
+            Rect {
+                x: p[0] - radius,
+                y: p[1] - radius,
+                width: radius * 2.,
+                height: radius * 2.,
+            },
+            [0.7, 0.9, 1., 1. - t],
+            radius,
+        ));
+        true
     }
     pub fn incident_edges(&self, node: Id) -> impl Iterator<Item = Id> + '_ {
         self.incident.get(&node).into_iter().flatten().copied()

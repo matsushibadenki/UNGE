@@ -28,6 +28,7 @@ struct ViewState {
     selection: BTreeSet<Id>,
     interaction: Interaction,
     collapsed_groups: BTreeSet<Id>,
+    motion: unge_render::CanvasMotion,
 }
 struct State {
     labels: LabelCatalog,
@@ -320,6 +321,7 @@ impl Engine {
                 selection: BTreeSet::new(),
                 interaction: Interaction::default(),
                 collapsed_groups: BTreeSet::new(),
+                motion: unge_render::CanvasMotion::default(),
             },
         );
         Ok(())
@@ -392,7 +394,7 @@ impl Engine {
             view_state.viewport = viewport;
         }
         let view_state = &state.views[view];
-        let scene = state.scene.scene_with_groups(
+        let mut scene = state.scene.scene_with_groups(
             viewport,
             &view_state.selection,
             view_state.interaction.preview(),
@@ -400,6 +402,19 @@ impl Engine {
             (view_state.locale, view_state.theme),
             &view_state.collapsed_groups,
         )?;
+        let State {
+            scene: index,
+            views,
+            ..
+        } = &mut *state;
+        let view_state = views.get_mut(view).unwrap();
+        view_state.motion.update(
+            index,
+            &view_state.selection,
+            &view_state.collapsed_groups,
+            &mut scene,
+            viewport.zoom,
+        );
         drop(state);
         let mut renderers = self
             .renderers
@@ -414,6 +429,21 @@ impl Engine {
         renderer
             .draw_region(&scene, viewport, graph_size)
             .map_err(|e| ApiError::new("gpu_error", e))
+    }
+    pub fn set_reduced_motion(&self, view: &str, reduced: bool) -> ApiResult<()> {
+        self.lock_state()?
+            .views
+            .get_mut(view)
+            .ok_or_else(|| ApiError::new("unknown_view", view))?
+            .motion
+            .set_reduced(reduced);
+        Ok(())
+    }
+    pub fn animation_active(&self, view: &str) -> bool {
+        self.lock_state()
+            .ok()
+            .and_then(|state| state.views.get(view).map(|v| v.motion.active()))
+            .unwrap_or(false)
     }
     pub fn dispatch(&self, view: &str, request: Request) -> ApiResult<Summary> {
         // Transport is for controls/metadata. Large assets belong in Rust resource stores.

@@ -81,9 +81,6 @@ button { overflow-wrap:anywhere; }
 .property-heading label { flex:1; }
 .property-heading .property-reset { margin:0; padding:0; width:26px; min-height:26px; flex:none; font-size:19px; line-height:1; border-color:transparent; }
 .property-value input[type=number] { height:36px; padding:6px 10px; border:1px solid color-mix(in srgb,var(--border) 55%,var(--surface)); border-radius:7px; background:var(--background); color:var(--text); font:inherit; text-align:right; }
-.property-value input[type=range] { appearance:none; height:4px; background:color-mix(in srgb,var(--border) 40%,var(--surface)); border:0; border-radius:4px; }
-.property-value input[type=range]::-webkit-slider-thumb { appearance:none; width:13px; height:13px; border-radius:50%; background:var(--accent); cursor:pointer; }
-.property-value input[type=range]::-moz-range-thumb { width:13px; height:13px; border-radius:50%; border:0; background:var(--accent); cursor:pointer; }
 .property-value input.property-toggle { width:36px; height:22px; }
 .property-value input:disabled, .property-value textarea:disabled { opacity:.5; }
 
@@ -196,4 +193,111 @@ body:has(#canvasDialog[open]) > main { visibility: hidden; }
   margin: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+/* Simple finish, adapted from web-components3D/ui/alloy.css. */
+:root {
+  --simple-grip: linear-gradient(145deg,#37393b,#141516 38%,#060607 74%,#101112);
+  --simple-light: #ffffff20;
+  --simple-shade: #0009;
+  --simple-edge: #090b0e;
+  --simple-index: #e4e8ec;
+}
+:root[data-theme="light"] {
+  --simple-grip: linear-gradient(145deg,#fff,#ebedef 45%,#bfc4c8);
+  --simple-light: #fffc;
+  --simple-shade: #30394435;
+  --simple-edge: #adb5be;
+  --simple-index: #525d68;
+}
+button:not(.info-button) {
+  border-radius: 999px;
+  border-color: var(--simple-edge);
+  background: var(--surface);
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--simple-shade) 30%, transparent);
+}
+button:not(.info-button):hover:not(:disabled) { border-color: var(--muted); background: var(--hover); }
+button:not(.info-button):active:not(:disabled) { translate: 0 1px; background: var(--background); box-shadow: none; }
+button:not(.info-button)[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: none; }
+button:disabled { box-shadow: none; }
+input[type="range"] {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 32px;
+  min-width: 0;
+  cursor: ew-resize;
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 7px;
+  border: 1px solid var(--simple-edge);
+  border-radius: 3px;
+  background: var(--background);
+  box-shadow: inset 0 1px 2px var(--simple-shade), 0 1px var(--simple-light);
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 29px;
+  margin-top: -12px;
+  border: 1px solid var(--simple-edge);
+  border-radius: 5px;
+  background: linear-gradient(var(--simple-index),var(--simple-index)) center / 3px 65% no-repeat, var(--simple-grip);
+  box-shadow: inset 1px 1px 1px var(--simple-light), inset -1px -1px 2px var(--simple-shade), 2px 3px 3px var(--simple-shade);
+}
+input[type="range"]::-moz-range-track { height: 5px; border: 1px solid var(--simple-edge); border-radius: 3px; background: var(--background); }
+input[type="range"]::-moz-range-thumb { width: 14px; height: 29px; border: 1px solid var(--simple-edge); border-radius: 5px; background: linear-gradient(var(--simple-index),var(--simple-index)) center / 3px 65% no-repeat, var(--simple-grip); box-shadow: 2px 3px 3px var(--simple-shade); }
+input[type="range"]:disabled { opacity: .45; cursor: default; }
+@media (forced-colors: active) {
+  button:not(.info-button) { background: ButtonFace; border-color: ButtonText; }
+  input[type="range"] { appearance: auto; -webkit-appearance: auto; }
+}
+
+/* Shared flat fields. Keep native select arrows and number steppers. */
+:root {
+  --control-edge: color-mix(in srgb, var(--border) 48%, var(--surface));
+  --control-fill: color-mix(in srgb, var(--surface) 65%, var(--background));
+}
+button:not(.info-button) { border-color: var(--control-edge); }
+select,
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+textarea,
+.coordinates input,
+.property-value input[type="number"],
+.property-value textarea,
+#groupName,
+#canvasDialogBody form > label > input:not([type="range"]) {
+  min-width: 0;
+  min-height: 32px;
+  font: inherit;
+  color: var(--text);
+  background: var(--control-fill);
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  padding: 5px 8px;
+  box-shadow: none;
+}
+select { max-width: 100%; text-overflow: ellipsis; }
+select option { color: var(--text); background: var(--surface); }
+textarea { line-height: 1.5; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
+select:hover:not(:disabled),
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
+textarea:hover:not(:disabled) { border-color: var(--muted); }
+select:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"] {
+  border-color: var(--accent);
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+select:disabled, textarea:disabled,
+input:not([type="range"]):disabled { opacity: .5; cursor: default; }
+header > select { font-size: 12px; }
+@media (forced-colors: active) {
+  select, input:not([type="range"]), textarea { color: FieldText; background: Field; border-color: ButtonText; }
+  button:not(.info-button) { color: ButtonText; background: ButtonFace; border-color: ButtonText; }
 }

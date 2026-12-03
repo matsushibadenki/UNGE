@@ -299,3 +299,30 @@
 - 🟢 [Done] uuid 1.29.2を採用。macOSで標準・all-features各195件とACX再送、Schema、バックアップを検証。[更新記録](DEPENDENCY_UPDATES.md)。
 - 🟠 [Next] Tauri/Wry一式、wgpu 30.0.2、互換な推移依存候補を検証単位ごとに進める。
 - ⭕️ [Pending] 他OS、WASM、最低Rust版での実機検証。
+
+## 2026-11-23 — stable依存の定期更新
+
+- 🟢 [Done] cc 1.11.3、itoa 1.0.19、crc32fast 1.5.5、uuid 1.29.3を採用。両Rust構成各195件、厳格Clippy、Schema8件、ACX7件、バックアップ12件と独立CRC／整数表記／UUID／Cビルド検証が成功。[版と一次資料](DEPENDENCY_UPDATES.md#2026-11-23--ビルド整数表記crcuuid)。
+- 🟠 [Next] Tauri 2.12.7一式、pollster 1.0.3、wgpu 30.0.2と他の推移候補を関連回帰検証とともに個別移行する。
+- ⭕️ [Pending] Windows/MSVC、Linux、WASM、他CPU、最低Rust版の実機検証。
+
+## 2026-11-30 — Tauri stable一式
+
+- 🟢 [Done] Tauri/runtime 2.13.0、build/codegen/macros 2.8.0、utils 2.11.0、Wry 0.58.2、Tao 0.38.0へ一式移行。exact pinを維持。両構成各195件・厳格Clippy・契約／ACX／バックアップ・実GPU4件・native Surface360フレーム・現在の独立ウインドウ構成のポインター／メニュー／WebView編集／再起動再送をmacOSで確認。[一次資料・検証・保留](DEPENDENCY_UPDATES.md#2026-11-30--tauri一式のstable移行)。
+- 🟠 [Next] wgpu 30.0.2、pollster 1.0.3と他の推移候補を個別に移行・回帰検証する。
+- ⭕️ [Pending] 更新されたOS固有依存のWindows／Linux／mobile実機経路、WASM、他CPU、最低Rust版、署名配布。旧dock／reparentと物理トラックパッド／マルチモニターは今回未検証。
+
+English: The pinned Tauri/Wry/Tao stack is validated on macOS, including shared-state editing, native GPU text/input and durable receipt replay. Remaining dependency batches are Next; other platforms and minimum-toolchain certification are Pending.
+
+简体中文：固定版本的Tauri/Wry/Tao依赖组已在macOS验证，包含共享状态编辑、原生GPU文字／指针输入及持久化Receipt重放。其余依赖分批迁移为Next，其他平台与最低工具链认证为Pending。
+
+## 2026-12-03: Anime.js 5
+
+- 🟢 [Done] Anime.js 5.0.0をローカル同梱。WebViewの初期表示、ボタン、入力フォーカス、プロパティフォーム、保存・実行ステータスに動きを追加。連続操作時の解除、prefers-reduced-motion、非表示時の停止に対応。
+- ⭕️ [Pending] Tauri実機でのアニメーションの見た目と操作の確認。
+- 🟢 [Done] Rust/wgpuキャンバスの追加・選択に0.36秒のハイライト、接続に0.5秒の光点を追加。効果中だけフレームを継続し、DocumentとHit Testは確定座標を使用。OSの動きを減らす設定をWebViewからRustへ反映。macOSテストアプリで追加・選択・ドラッグ接続を操作確認。
+
+## 2026-12-03: グループ表示切替とSimpleコントロール
+
+- 🟢 [Done] 折りたたみ・展開を280msのイージング付きクロスフェードで表示。変更のない描画要素の不透明度を維持し、文字の描画順を保持。「動きを減らす」設定時は即座に切り替え。
+- 🟢 [Done] web-components3Dのsimpleを参考に、スライダーを溝・立体つまみ・中央目印、ボタンを丸い縁・陰影・押し込みの仕上げに統一。ダーク／ライト、フォーカス、無効状態に対応。

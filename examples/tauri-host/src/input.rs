@@ -30,6 +30,7 @@ pub struct Input {
     revision: u64,
     right_start: Option<[f32; 2]>,
     pending_move: bool,
+    last_animation_frame: std::time::Instant,
     dirty: bool,
     selection: Option<unge_tauri::SelectionSummary>,
     #[cfg(target_os = "macos")]
@@ -58,6 +59,7 @@ impl PluginBuilder<EventLoopMessage> for InputBridge {
             revision: 0,
             right_start: None,
             pending_move: false,
+            last_animation_frame: std::time::Instant::now(),
             dirty: false,
             selection: None,
             #[cfg(target_os = "macos")]
@@ -184,7 +186,7 @@ impl Plugin<EventLoopMessage> for Input {
         event: &Event<Message<EventLoopMessage>>,
         _: &EventLoopWindowTarget<Message<EventLoopMessage>>,
         _: &EventLoopProxy<Message<EventLoopMessage>>,
-        _: &mut ControlFlow,
+        control_flow: &mut ControlFlow,
         context: EventLoopIterationContext<'_, EventLoopMessage>,
         _: &WebContextStore,
     ) -> bool {
@@ -196,6 +198,18 @@ impl Plugin<EventLoopMessage> for Input {
             #[cfg(target_os = "macos")]
             self.flush_pinches();
             self.flush_move();
+            let animating = self.engine.animation_active("controls");
+            if animating {
+                *control_flow = ControlFlow::WaitUntil(
+                    std::time::Instant::now() + std::time::Duration::from_millis(16),
+                );
+            }
+            if animating
+                && self.last_animation_frame.elapsed() >= std::time::Duration::from_millis(16)
+            {
+                self.dirty = true;
+                self.last_animation_frame = std::time::Instant::now();
+            }
             if std::mem::take(&mut self.dirty) {
                 super::redraw(&self.app);
                 if let Ok(selection) = self.engine.selection_summary("controls")

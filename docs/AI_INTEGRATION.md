@@ -166,3 +166,11 @@ Tauri共有編集を保存するときは [TAURI_PERSISTENCE.md](TAURI_PERSISTEN
 折りたたんだGroupのポートは、内部Endpointの表示上の別名です。SceneIndex::group_inputとPointerGeometryを使い、カードの名前や番号から独自のEndpointを生成しないでください。[取り込み](GROUP_EDITING.md)。
 
 キャンバスの右クリックを移植する場合は `Engine::canvas_context` で対象とrevisionを読み取り、ホスト側でメニューを構成してください。[キャンバスのコンテキストメニュー](CANVAS_CONTEXT_MENU.md)。
+
+## 2026-11-30: デスクトップ依存の取り込み条件
+
+サンプルホストはTauri/runtime 2.13.0、build 2.8.0をexact pinし、Cargo.lockでWry 0.58.2／Tao 0.38.0を含む一組を固定する。公式MSRVはRust 1.92、今回の実検証は1.99.1。core単独の最低Rust版を認定する記述ではない。独立したキャンバス／Settings WebviewWindowから共有Rust Engineへ命令を送り、GPUフレームはIPCに渡さない。[移行・対象OSの保留条件](DEPENDENCY_UPDATES.md#2026-11-30--tauri一式のstable移行)。
+
+English: Import the example host with its coordinated exact-pinned Tauri 2.13.0/build 2.8.0 lockfile (Wry 0.58.2/Tao 0.38.0). Published MSRV is 1.92; tested Rust is 1.99.1 on macOS. This does not certify core's minimum toolchain or other targets. Independent WebviewWindows send commands to the shared Rust Engine; GPU frames stay in Rust/GPU memory.
+
+简体中文：示例host应使用整组固定的Tauri 2.13.0／build 2.8.0及lockfile（Wry 0.58.2／Tao 0.38.0）。官方MSRV为1.92，实际在macOS／Rust 1.99.1验证，不代表core最低工具链或其他平台认证。独立WebviewWindow向共享Rust Engine发送命令，GPU帧保留在Rust／GPU内存中。
