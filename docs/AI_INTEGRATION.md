@@ -161,6 +161,8 @@ Tauri共有編集を保存するときは [TAURI_PERSISTENCE.md](TAURI_PERSISTEN
 
 永続ホストの容量監視は [PERSISTENCE_PROFILING.md](PERSISTENCE_PROFILING.md) のstorage_usageを使う。EngineのNoneはメモリー内モードであり、保存障害はエラーとして扱う。history_bytesを総メモリー量や次の編集の容量予約と解釈しない。
 
+稼働中の追記には任意の`LogEncoding::Zlib`を指定できる。状態とReceiptの両方で`bytes`と`decoded_bytes`の上限を監視する。旧版へ戻す場合に備え、初回有効化前に停止して一組を退避する。[設定・復元条件](PERSISTENCE_PROFILING.md)。
+
 停止済みログの圧縮退避は [ACX_BACKUP.md](ACX_BACKUP.md) のmanifest v2を使う。圧縮前後のhashと展開サイズを検証し、restoreでv1の通常ファイルへ戻してからProvider／Engineを起動する。稼働ログの切り詰め・再ハッシュやReceipt再発行を圧縮と同時に行わない。
 
 折りたたんだGroupのポートは、内部Endpointの表示上の別名です。SceneIndex::group_inputとPointerGeometryを使い、カードの名前や番号から独自のEndpointを生成しないでください。[取り込み](GROUP_EDITING.md)。

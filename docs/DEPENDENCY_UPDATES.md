@@ -263,3 +263,72 @@ English: This batch updates cc 1.11.1→1.11.3, itoa 1.0.18→1.0.19, crc32fast 
 English: The coordinated desktop stack now resolves Tauri/runtime 2.13.0, build/codegen/macros 2.8.0, utils 2.11.0, Wry 0.58.2 and Tao 0.38.0. Exact pins and existing November 23 changes are preserved. Published MSRV is 1.92; validation used Rust 1.99.1 on macOS, with no application API edits. The linked audit covers 460 before/after crate names; 73 new resolutions are stable and not yanked. Both workspace configurations pass 195 tests and strict Clippy; formatting, 17 contracts, eight schema tests, seven ACX tests, twelve backup tests, strict TypeScript and three-language UI checks pass. Four real-Metal tests and 360 native Surface frames pass. Native pointer drag/menu Undo, three-language canvas text, Settings WebView/theme/add/Undo and shared revision updates were observed. Restart preserves the original receipt and execute replay without duplicate execution. Native keyboard shortcuts and WebView language-dropdown changes were not certified. Other target runtimes, minimum toolchains and distribution remain Pending; wgpu/pollster and unrelated candidates stay separate batches. Sources, retries and target limits are linked above.
 
 简体中文：桌面依赖组统一更新为Tauri/runtime 2.13.0、build/codegen/macros 2.8.0、utils 2.11.0、Wry 0.58.2及Tao 0.38.0。保留exact pin及11月23日已有修改。官方MSRV为1.92，实际在macOS／Rust 1.99.1验证，无需修改应用API。审计覆盖更新前后460种crate，73个新解決版本均为未yank的stable。两种workspace配置各195项测试及严格Clippy、格式、17项契约、8项Schema、7项ACX、12项备份、strict TypeScript与三语言UI检查通过。实际Metal四项测试及native Surface 360帧通过。已观察指针拖动／菜单撤销、三语言画布文字、设置WebView／主题／添加／撤销与共享revision更新。重启后原Receipt与execute重放保持一致，无重复执行。此次未认证原生键盘快捷键及WebView语言下拉切换。其他平台运行路径、最低工具链和正式发布为Pending；wgpu／pollster及其他候选继续分批验证。一次资料、重试与限制见以上记录。
+
+## 2026-12-07: pollsterの再入・通知処理
+
+開始時の作業ツリーはclean。Cargo直接・推移・開発・ビルド・OS別依存457種と、追加されたローカル同梱Anime.js、CIのTypeScript／jsonschemaを公式レジストリで再確認した。[候補・MSRV・依存種別・採用／保留理由](dependencies/2026-12-07-audit.json)。今回の更新はpollsterだけで、他のlock解決版とexact pinは維持した。
+
+| 依存 | 更新前 | 採用stable | 公式MSRV |
+|---|---|---|---|
+| pollster（ホスト／描画テスト） | 1.0.1 | 1.0.3 | 1.69（維持） |
+
+[公式CHANGELOG](https://github.com/zesterer/pollster/blob/master/CHANGELOG.md)では1.0.2が再入時のblock_onデッドロック修正、1.0.3が即時ReadyのFutureに対する最適化。採用判断では[1.0.1／1.0.3の公式配布とchecksum](dependencies/2026-12-07-pollster-probe.json)を比較し、共有thread-local Wakerから呼び出しごとのSignal／通知フラグへ変わることを確認した。`block_on(IntoFuture)`／FutureExtの公開APIは維持され、ホストのGPU初期化・診断待機・描画テストの呼び出し側に移植は不要。[1.0.3 API／MSRV](https://docs.rs/pollster/1.0.3/pollster/)、[採用版の公式metadata](dependencies/2026-12-07-resolved.json)。アプリのDocument／State／Renderer所有権、IPC／Receipt／Schema契約は変更しない。
+
+独立プローブでは、外側Futureの通知後に内側block_onで待つ条件を作り、旧1.0.1の停止を20秒の上限で再現（期待した旧版の失敗）。新1.0.3はReady・IntoFuture／FutureExt・自己wake・再入時通知保持を各1,000回、別スレッドwakeを500回、意図したpanicの捕捉後の回復を成功した。[再現ソースと更新前後の出力](dependencies/2026-12-07-pollster-probe.json)。UNGEで同じ停止が実際に発生していたという主張や、性能改善率の認定ではない。
+
+Rust 1.99.1／macOS arm64で、標準／all-featuresのworkspaceテスト各197件（失敗0、ignored 7）、両構成all-targets Clippy（-D warnings）、fmt／fmt check、17生成契約、Schema8件、ACX stdio7件、バックアップ12件、headless42、TypeScript 7.0.2 strict、4群の3言語UIとmotion回帰、JS構文検査が成功。現在のPython 3.15.2にjsonschemaがなく初回Schema検査は停止したが、一時venvへ公式stable 4.26.0を導入して関連検査を再実行し成功した。[検証一覧・再試行・対象範囲](dependencies/2026-12-07-verification.json)。
+
+Metalのignored GPU4件が成功。native Surfaceは両テーマ×3言語×2ズーム、12条件×30＝360フレーム、スキップ0、欠字／GPU validationエラーなし。[debug機能検証の生データ](dependencies/2026-12-07-surface.json)。検証専用の通常起動アプリではポインターによるノード移動とメニューUndo、日→英→简体中文のGPU文字切り替えを確認した。別の一時保存状態で、Tauriを再起動して元のDocument／revision 1／値42／Receipt／execute再送結果が一致し、二重実行なし。
+
+Tauri一式は11月30日の採用版が引き続き最新stable。TypeScript 7.0.2／jsonschema 4.26.0／Anime.js 5.0.0も最新stableを維持する。新しいAnime.jsローカルbundleはnpmのSHA-512 integrityを検証した公式tarball内のファイルとバイト一致。[配布元とbundle hash](dependencies/2026-12-07-anime.json)。Anime.jsのTauri実画面でのアニメーション品質は、既存のPendingを今回の配布元照合だけで完了扱いしない。
+
+- 🟢 [Done] pollster 1.0.3へのmanifest／lock更新、旧版の再入停止再現と新版の通知互換性、macOS実GPU／Surface／入力／3言語／再起動再送の検証。
+- 🟠 [Next] 最新候補がwgpu 31.0.1へ進んだため、27からの段階的API移行と描画／Surface／診断の比較を別単位で進める。[公式31.0.1 release](https://github.com/gfx-rs/wgpu/releases/tag/v31.0.1)。serde_json 1.0.156／sha2 0.11.3は既存の保存JSON／Receipt hashの互換性を照合する独立バッチ、cc 1.13.0／crc32fast 1.5.6等も一次資料と関連回帰を伴う次の単位に残した。全依存の最新版化完了という意味ではない。
+- ⭕️ [Pending] 他OS／CPU／WASM、各最低Rust版、署名配布、物理トラックパッド／マルチモニター。block 0.1.6の将来Rust警告は変更していないwgpu／Metal経由で残る。
+
+English: This isolated batch updates pollster 1.0.1→1.0.3 in the host and render-test manifests and lockfile, preserving all exact pins and unrelated resolutions. Official changes fix reentrant block_on deadlock and optimize already-ready futures; MSRV remains 1.69, while actual testing used Rust 1.99.1 on macOS. A bounded probe reproduces the old reentrant wake loss and passes 1,000 cases each for ready/IntoFuture/self-wake/reentrant paths, 500 cross-thread wakes and panic recovery with the new version. Both workspace configurations pass 197 tests and strict Clippy. Contracts, ACX, backup, TypeScript, multilingual UI/motion, four real-GPU tests, 360 native Surface frames, pointer/menu/text checks and original receipt replay after restart pass. Missing jsonschema was supplied in a temporary venv and validation passed on retry. The 457-name audit includes build/dev/transitive dependencies; new vendored Anime.js 5.0.0 matches the integrity-verified official npm bundle and remains current, along with TypeScript 7.0.2/jsonschema 4.26.0. wgpu 31.0.1 and serialization/hash/compiler candidates remain separate migration batches. Other targets, minimum toolchains and Anime.js native animation visual QA remain Pending. No application deadlock incidence or performance gain is claimed.
+
+简体中文：本批仅将host与render测试的pollster 1.0.1更新至1.0.3并更新lockfile，保留全部exact pin及其他解決版本。官方修改修复block_on重入死锁并优化已Ready的Future，MSRV仍为1.69，实际在macOS／Rust 1.99.1验证。有界探针重现旧版重入通知丢失，新版通过Ready／IntoFuture／自唤醒／重入各1,000次、跨线程唤醒500次及panic后恢复。两种workspace配置各197项测试、严格Clippy、契约／ACX／备份／TypeScript／多语言UI及motion、实际GPU四项、native Surface 360帧、指针／菜单／文字和重启后原Receipt重放均通过。缺少的jsonschema已在临时venv补充并重试成功。457种crate审计包含开发／构建／间接依赖；新增Anime.js 5.0.0本地bundle与通过integrity校验的官方npm配布字节一致，和TypeScript 7.0.2／jsonschema 4.26.0一样维持最新stable。wgpu 31.0.1及序列化／hash／编译候选继续分批迁移。其他平台、最低工具链与Anime.js原生动画视觉QA仍为Pending。不代表UNGE曾实际出现相同死锁或已认证性能提升。
+
+## 2026-12-14: 保存JSONとSHA-256のstable更新
+
+開始時に残っていた12月7日のpollster／manifest／文書／監査の変更を保護した。直接・推移・開発・ビルド・OS別のCargo依存457種、外部直接依存18種のmanifest要求範囲、npm／PyPIも公式レジストリで再確認。[候補・MSRV・依存種別・保留理由](dependencies/2026-12-14-audit.json)。今回はsha2を単独検証してからserde_jsonを追加する2つの小単位で進め、他の解決版とexact pinは変更しない。[開始時からのlock差分・hash](dependencies/2026-12-14-lock-changes.json)、[公式配布metadata／checksum](dependencies/2026-12-14-resolved.json)。
+
+| 依存 | 更新前 | 採用stable | 公式MSRV |
+|---|---|---|---|
+| sha2 | 0.11.1 | 0.11.3 | 1.88（維持） |
+| serde_json | 1.0.154 | 1.0.157 | 1.71（維持） |
+
+[sha2公式CHANGELOG](https://github.com/RustCrypto/hashes/blob/master/sha2/CHANGELOG.md)と配布ソースを確認。0.11.3はAArch64 big-endian、明示aarch64-sha2 backendのコンパイル、32-bit RISC-V SHA-512の修正を含む。間の0.11.2はyankedのため採用せず、未公開0.11.4／prereleaseも選ばない。公開Digest APIの移植は不要。独立したPython hashlibを参照し、16 alignment×24長さ＝384入力×SHA-2全6種×one-shot／7byte分割と、6個の既知／UTF-8入力を照合した。通常dispatch／明示soft／CPUのSHA2対応を検出した明示AArch64 SHA-256の3設定で、合計13,860照合が成功。[再現ソース・参照生成・出力](dependencies/2026-12-14-sha2-probe.json)。big-endian、x86、RISC-Vの実機経路や性能向上は認定しない。
+
+serde_jsonの一次資料：[1.0.155](https://github.com/serde-rs/json/releases/tag/v1.0.155)、[1.0.156](https://github.com/serde-rs/json/releases/tag/v1.0.156)、[1.0.157](https://github.com/serde-rs/json/releases/tag/v1.0.157)と公式配布ソース。.155はarbitrary_precision／Value Display、.156は非ASCII bool Mapキーのエラー文字列、.157はMap由来RawValueの内容検証と入れ子のstack overflow対策。現在のworkspaceではraw_value／unbounded_depthを使用し、arbitrary_precisionは使用していない。正常な整数境界・有限f64・3言語／emoji／escape・再帰配列・RawValueの10,084ケースで、旧新版のserialize／Display／parse出力がバイト一致。別プローブで不正・入れ子の疑似RawValue拒否、正規RawValue保持、UTF-8エラーを確認した。不正な疑似RawValueの拒否は意図した差分であり、すべての入力の同一性を主張しない。[ソース・比較hash・検証範囲とプローブ修正](dependencies/2026-12-14-json-probe.json)。
+
+更新前の実ProviderでDocument／状態ログ／Receiptログを作り、sha2単独更新、両更新、元binaryへの戻し、その後の両更新binaryという4段階で再読込した。各段階は3再起動（Provider rotationを含む）×3組のexecute／Receipt再送、合計36組で元の結果JSON・Receipt・hashが一致。ノード数1／revision 1／値42を維持し、再編集なし。各段階の最初のrotationなし再送では2ログのバイトhashも不変。実Tauriの一時Documentでも2起動後の元Receipt／実行結果・状態が一致した。[旧fixture・再現スクリプト・新旧両方向の結果](dependencies/2026-12-14-replay-probe.json)。
+
+両更新段階それぞれで、Rust 1.99.1／macOS arm64の標準・all-features各197件（失敗0、ignored 7）、両構成all-targets Clippy（-D warnings）、fmt、17生成契約、Schema8件、ACX stdio7件、バックアップ12件、headless42、TypeScript 7.0.2 strict、4群の3言語UI／motion／JS構文が成功。Python 3.10.18の既存jsonschema 4.25.0に加え、一時venvの最新stable 4.26.0でもSchema／ACX／バックアップを再実行して成功。[検証一覧](dependencies/2026-12-14-verification.json)。Document／IPC／Schema契約と生成型は変更不要。GPU実装・描画専用依存は変更せず、今回はignored GPU4件・Surface／ポインター／3言語描画を再実行していない。block 0.1.6の既知の将来Rust警告は残る。
+
+- 🟢 [Done] sha2 0.11.3／serde_json 1.0.157とCargo.lockの限定更新、正常保存データ・Receiptの新旧両方向互換、Provider rotation／再送、実Tauri再起動の検証。
+- 🟠 [Next] Tauri 2.13.1／runtime-wry 2.14.0／build系2.8.1は一式でnative入力・メニュー・Surface・共有保存を検証して移行。wgpu 31.0.1と他の推移候補も関連するAPI・実機回帰の別単位で進める。現在のpinは保護した。
+- 🟠 [Next] Anime.jsは同梱5.0.0を維持、候補5.0.1のnpm integrityを確認したが、公式GitHub tag／releaseは取得不能／404。変更履歴・motion置換／reduced-motion・実WebViewの見た目を確認する別単位に保留。[候補記録](dependencies/2026-12-14-anime-candidate.json)。TypeScript 7.0.2／jsonschema 4.26.0は引き続き最新stableでCI指定を維持。
+- ⭕️ [Pending] 他OS／CPU／WASM、各最低Rust版、署名配布、物理入力条件とAnime.jsの既存native visual QA。全依存の最新版化完了や未検証targetの完成は主張しない。
+
+English: Two sequential batches update sha2 0.11.1→0.11.3 and serde_json 1.0.154→1.0.157, preserving the existing December 7 changes, exact pins and all other resolutions. Published MSRVs remain 1.88/1.71; actual testing used Rust 1.99.1 on macOS. Yanked sha2 0.11.2 and unpublished/prerelease candidates were excluded. Independent SHA-2 checks pass 13,860 comparisons across default, software and explicit AArch64 SHA-256 configurations. A 10,084-case normal JSON corpus has byte-identical old/new output; invalid/nested fake RawValue rejection is intentional, with normal RawValue and UTF-8 error regressions passing. Old state/receipt logs survive updated/original/updated binaries, 12 reopened providers including rotation and 36 repeated execute/receipt pairs without duplicate edits; real Tauri restart replay also passes. Each update stage passes 197 tests in both feature configurations, strict Clippy, contracts/ACX/backup/TypeScript/UI/motion checks. jsonschema 4.25.0 and latest 4.26.0 both pass relevant checks. Rendering code is unchanged; ignored GPU/Surface/input checks were not repeated. Tauri-stack, wgpu and Anime.js candidates remain separate batches. Other targets, minimum toolchains, distribution and native animation visual QA remain Pending.
+
+简体中文：分两步将sha2 0.11.1更新至0.11.3，再将serde_json 1.0.154更新至1.0.157，保留12月7日已有修改、exact pin及其他解決版本。官方MSRV仍为1.88／1.71，实际在macOS／Rust 1.99.1验证。排除已yank的sha2 0.11.2及未发布／prerelease候选。独立SHA-2探针在默认、software、显式AArch64 SHA-256配置下通过13,860项对照；10,084例正常JSON旧新版输出字节一致。不正当／嵌套的伪RawValue被拒绝是预期差异，正常RawValue与UTF-8错误回归通过。旧状态／Receipt日志在新旧binary间往返，12次Provider重开（含rotation）及36组execute／Receipt重送均未重复编辑，实际Tauri重启重放也通过。两个更新阶段均通过两种feature配置各197项测试、严格Clippy、契约／ACX／备份／TypeScript／UI／motion；jsonschema 4.25.0与最新4.26.0的相关验证均通过。描画代码未变，未重复ignored GPU／Surface／指针验证。Tauri依赖组、wgpu及Anime.js候选继续单独迁移，其他平台、最低工具链、正式发布与原生动画视觉QA仍为Pending。
+
+## 2026-12-21: ネイティブビルドと CI 型検査
+
+12月7日・14日の既存変更を保護し、Cargo 457種とnpm／PyPIを公式レジストリで照合した。[版・MSRV・保留理由](dependencies/2026-12-21-audit.json)を参照。Cargo.lockの今回の差分は cc 1.11.3 → 1.15.0 と、cc が要求する find-msvc-tools 0.1.15 → 0.1.18 の2件。両方の公式MSRVは1.65.0のまま。exact pinは維持した。
+
+[ccの公式配布](https://crates.io/api/v1/crates/cc/1.15.0/download)の変更履歴では、CPPFLAGS対応、クロスコンパイル時のヘッダー診断改善、並列ビルドの子プロセス待機修正などを確認した。[find-msvc-toolsの公式配布](https://crates.io/api/v1/crates/find-msvc-tools/0.1.18/download)では、WindowsのCOM列挙とレジストリ列挙の修正を確認した。[配布チェックサムと今回のロック差分](dependencies/2026-12-21-resolved.json)。
+
+CIのTypeScriptは7.0.2 → 7.1.2に固定更新した。[公式リリース](https://github.com/microsoft/TypeScript/releases/tag/v7.1.2)と[7.1の変更点](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/)を確認。新しいコンパイラAPIやES2026設定への移行は不要で、Node 22.24.0で既存のIPC bindings型検査が成功した。17生成契約一致、Schemaテスト8件成功。生成物・IPC契約は変更なし。
+
+macOS arm64でC/C++コンパイルとリンク、実行結果42、Tauriホストのビルド、workspace標準197件・all-features 197件、厳格Clippy、fmt、headless 42を確認した。[検証記録](dependencies/2026-12-21-verification.json)。
+
+- 🟠 [Next] Tauri／runtime／codegenは一式でネイティブ回帰を確認する。wgpu 31.0.1は段階移行と実GPU検証、[Anime.js 5.1.0](https://github.com/juliangarnier/anime/releases/tag/v5.1.0)は実WebViewでのmotion／reduced-motion検証を伴う別単位。現行版を維持した。jsonschema 4.26.0はCIの現行範囲内。
+- ⭕️ [Pending] WindowsのMSVC検出・リソースビルド、他ターゲットと最低Rust版。描画依存は変更せず、実GPU／Surface／入力検証は今回再実行していない。
+
+English: Updated cc 1.11.3 → 1.15.0, its required find-msvc-tools 0.1.15 → 0.1.18, and the CI TypeScript pin 7.0.2 → 7.1.2. Native C/C++ compile/link/run, the Tauri host build, Rust workspace checks and Node 22 IPC type checks passed on macOS arm64. All 17 generated contracts match. MSVC discovery, other targets and minimum Rust remain unverified. Tauri, wgpu and Anime.js remain separate migration batches.
+
+简体中文：将 cc 1.11.3 更新至 1.15.0、所需的 find-msvc-tools 0.1.15 更新至 0.1.18，并将 CI 的 TypeScript 7.0.2 固定更新至 7.1.2。macOS arm64 的 C/C++ 编译、链接、运行、Tauri 主程序构建、Rust 工作区检查和 Node 22 IPC 类型检查均通过。17 项生成契约一致。MSVC 查找、其他目标及最低 Rust 版本尚未验证。Tauri、wgpu 和 Anime.js 另行迁移。

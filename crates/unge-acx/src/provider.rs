@@ -204,9 +204,18 @@ impl Provider {
     /// Attach a single-writer replay journal before any requests are served.
     /// The host must restore the same Document ID; Document state/Undo is not stored here.
     pub fn with_journal(
+        self,
+        path: impl AsRef<std::path::Path>,
+        options: crate::JournalOptions,
+    ) -> Result<Self> {
+        self.with_journal_encoding(path, options, crate::LogEncoding::Plain)
+    }
+    /// As with_journal, selecting the physical encoding for future appends.
+    pub fn with_journal_encoding(
         mut self,
         path: impl AsRef<std::path::Path>,
         options: crate::JournalOptions,
+        encoding: crate::LogEncoding,
     ) -> Result<Self> {
         if self.journal.is_some()
             || !self.sessions.is_empty()
@@ -224,6 +233,7 @@ impl Provider {
             document,
             self.provider_id.clone(),
             options,
+            encoding,
         )?;
         if let Some(info) = self.host.persistence()? {
             if let Some(anchor) = &journal.host_checkpoint {

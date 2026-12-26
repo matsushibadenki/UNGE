@@ -592,3 +592,122 @@ fn storage_usage_tracks_only_published_frames_and_restored_history() {
     assert_eq!(redone.redo_steps, 0);
     assert_eq!(redone.bytes, fs::metadata(temp.state()).unwrap().len());
 }
+
+#[test]
+fn mixed_frames_preserve_exact_checkpoints_history_and_physical_usage() {
+    let doc = Document::default();
+    let id = doc.graph().id;
+    let plain = Temp::new();
+    let mixed = Temp::new();
+    let batch = Command::Batch {
+        commands: (0..80).map(|_| command()).collect(),
+    };
+    let reference = open(&plain, &doc);
+    let expected = reference.apply(id, 0, batch.clone()).unwrap();
+    let original = open(&mixed, &doc);
+    drop(original);
+    let header = fs::read(mixed.state()).unwrap();
+    let compressed = PersistentHost::open_with_encoding(
+        mixed.state(),
+        doc.clone(),
+        Arc::new(math_registry()),
+        Default::default(),
+        LogEncoding::Zlib,
+    )
+    .unwrap();
+    compressed.apply(id, 0, batch).unwrap();
+    let usage = compressed.storage_usage().unwrap();
+    let stored = fs::read(mixed.state()).unwrap();
+    assert!(stored.starts_with(&header));
+    assert_eq!(usage.bytes, stored.len() as u64);
+    assert_eq!(
+        usage.decoded_bytes,
+        reference.storage_usage().unwrap().bytes
+    );
+    assert!(usage.bytes < usage.decoded_bytes);
+    assert_eq!(
+        compressed.persistence().unwrap().unwrap().checkpoint,
+        reference.persistence().unwrap().unwrap().checkpoint
+    );
+    drop(compressed);
+    let restored = open(&mixed, &doc);
+    assert_eq!(
+        restored.storage_usage().unwrap().decoded_bytes,
+        usage.decoded_bytes
+    );
+    assert_eq!(restored.snapshot().unwrap().document, expected.document);
+    assert_eq!(restored.undo(id, 1).unwrap().document, doc);
+    drop(restored);
+    assert!(fs::read(mixed.state()).unwrap().starts_with(&stored));
+    assert_eq!(
+        open(&mixed, &doc).redo(id, 2).unwrap().document,
+        expected.document
+    );
+}
+
+#[test]
+fn compressed_replay_checks_expansion_budget_and_corruption_without_repair() {
+    let temp = Temp::new();
+    let doc = Document::default();
+    let id = doc.graph().id;
+    let reopen = |max_bytes| {
+        PersistentHost::open_with_encoding(
+            temp.state(),
+            doc.clone(),
+            Arc::new(math_registry()),
+            PersistentHostOptions {
+                max_bytes,
+                ..Default::default()
+            },
+            LogEncoding::Zlib,
+        )
+    };
+    let host = reopen(1 << 20).unwrap();
+    let batch = Command::Batch {
+        commands: (0..80).map(|_| command()).collect(),
+    };
+    host.apply(id, 0, batch).unwrap();
+    let usage = host.storage_usage().unwrap();
+    drop(host);
+    let original = fs::read(temp.state()).unwrap();
+    let limit = usage.decoded_bytes.div_ceil(4);
+    assert!(usage.bytes < limit);
+    assert_eq!(reopen(limit - 1).err().unwrap().code, "storage_full");
+    let host = reopen(limit).unwrap();
+    assert_eq!(
+        host.apply(id, 1, command()).unwrap_err().code,
+        "storage_full"
+    );
+    assert_eq!(host.snapshot().unwrap().revision, 1);
+    drop(host);
+    assert_eq!(fs::read(temp.state()).unwrap(), original);
+
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let offset = original.iter().position(|&b| b == b'\n').unwrap() + 1;
+    let packed: Value = serde_json::from_slice(&original[offset..]).unwrap();
+    let size = packed["decoded_bytes"].as_u64().unwrap();
+    let data = STANDARD
+        .decode(packed["zlib_v1"].as_str().unwrap())
+        .unwrap();
+    let mut damaged = data.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    for (declared, stream) in [
+        (size - 1, data.clone()),
+        (size + 1, data.clone()),
+        (u64::MAX, data.clone()),
+        (size, data[..data.len() - 1].to_vec()),
+        (size, damaged),
+        (size, [data.as_slice(), &[0]].concat()),
+    ] {
+        let mut broken = original[..offset].to_vec();
+        serde_json::to_writer(
+            &mut broken,
+            &json!({"zlib_v1": STANDARD.encode(stream), "decoded_bytes": declared}),
+        )
+        .unwrap();
+        broken.push(b'\n');
+        fs::write(temp.state(), &broken).unwrap();
+        assert_eq!(reopen(1 << 20).err().unwrap().code, "storage_corrupt");
+        assert_eq!(fs::read(temp.state()).unwrap(), broken);
+    }
+}

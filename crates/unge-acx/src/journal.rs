@@ -1,11 +1,15 @@
 //! Single-writer, fsynced, hash-chained replay journal. Not a Document/Undo store.
 use crate::{AcxError, LogCheckpoint, Result, hash_bytes};
+use crate::{
+    LogEncoding,
+    log_frames::{Frame, LogBudget, digest},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{File, OpenOptions},
-    io::{BufRead, BufReader, Seek, SeekFrom, Write},
+    io::{BufReader, Seek, SeekFrom, Write},
     path::Path,
 };
 use unge_core::Id;
@@ -30,6 +34,9 @@ pub struct JournalUsage {
     /// Bytes confirmed by sync, or validated and synced when reopening.
     pub bytes: u64,
     pub max_bytes: u64,
+    /// Original frame bytes (including newlines) and cumulative replay bound.
+    pub decoded_bytes: u64,
+    pub max_decoded_bytes: u64,
     pub commits: usize,
     pub receipts: usize,
 }
@@ -66,14 +73,6 @@ enum Event {
         host_checkpoint: Option<LogCheckpoint>,
     },
 }
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Frame {
-    sequence: u64,
-    previous: String,
-    payload: String,
-    hash: String,
-}
 #[derive(Default)]
 pub(super) struct Replay {
     pub execution: Option<Value>,
@@ -91,8 +90,7 @@ pub(super) struct Journal {
     pub provider: String,
     pub records: BTreeMap<String, Replay>,
     pub receipts: BTreeMap<String, Value>,
-    bytes: u64,
-    options: JournalOptions,
+    budget: LogBudget,
     sequence: u64,
     previous: String,
     poisoned: bool,
@@ -106,15 +104,13 @@ fn corrupt(message: impl ToString) -> AcxError {
 fn unavailable(message: impl ToString) -> AcxError {
     AcxError::new("storage_unavailable", message)
 }
-fn digest(sequence: u64, previous: &str, payload: &str) -> String {
-    hash_bytes(format!("{sequence}:{previous}:{payload}").as_bytes())
-}
 impl Journal {
     pub fn open(
         path: &Path,
         document: Id,
         provider: String,
         options: JournalOptions,
+        encoding: LogEncoding,
     ) -> Result<Self> {
         if options.max_bytes < 1024 {
             return Err(AcxError::new(
@@ -122,12 +118,14 @@ impl Journal {
                 "journal capacity must be at least 1024 bytes",
             ));
         }
-        let (file, created) = match OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(path)
+        let mut create_options = OpenOptions::new();
+        create_options.read(true).write(true).create_new(true);
+        #[cfg(unix)]
         {
+            use std::os::unix::fs::OpenOptionsExt;
+            create_options.mode(0o600);
+        }
+        let (file, created) = match create_options.open(path) {
             Ok(file) => (file, true),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (
                 OpenOptions::new()
@@ -158,8 +156,7 @@ impl Journal {
             provider,
             records: BTreeMap::new(),
             receipts: BTreeMap::new(),
-            bytes: 0,
-            options,
+            budget: LogBudget::new(options.max_bytes, MAX_LINE, encoding),
             sequence: 0,
             previous: String::new(),
             poisoned: false,
@@ -200,24 +197,13 @@ impl Journal {
                 return Err(corrupt("existing journal is empty"));
             }
             let mut reader = BufReader::new(journal.file.try_clone().map_err(unavailable)?);
-            loop {
-                let mut line = Vec::new();
-                let read = std::io::Read::take(&mut reader, MAX_LINE as u64 + 1)
-                    .read_until(b'\n', &mut line)
-                    .map_err(unavailable)?;
-                if read == 0 {
-                    break;
-                }
-                if read > MAX_LINE || line.last() != Some(&b'\n') {
-                    return Err(corrupt("oversized or incomplete journal frame"));
-                }
-                let frame: Frame = serde_json::from_slice(&line).map_err(corrupt)?;
-                if frame.sequence != journal.sequence
-                    || frame.previous != journal.previous
-                    || frame.hash != digest(frame.sequence, &frame.previous, &frame.payload)
-                    || frame.payload.len() > MAX_PAYLOAD
-                {
-                    return Err(corrupt("journal chain mismatch"));
+            while let Some(frame) =
+                journal
+                    .budget
+                    .read(&mut reader, journal.sequence, &journal.previous)?
+            {
+                if frame.payload.len() > MAX_PAYLOAD {
+                    return Err(corrupt("oversized journal payload"));
                 }
                 let event: Event = serde_json::from_str(&frame.payload).map_err(corrupt)?;
                 journal.validate(&event)?;
@@ -225,7 +211,6 @@ impl Journal {
                 journal.sequence += 1;
                 journal.prefixes.push(frame.hash.clone());
                 journal.previous = frame.hash;
-                journal.bytes += read as u64;
             }
             if journal.document != document {
                 return Err(AcxError::new(
@@ -276,8 +261,10 @@ impl Journal {
     }
     pub fn usage(&self) -> JournalUsage {
         JournalUsage {
-            bytes: self.bytes,
-            max_bytes: self.options.max_bytes,
+            bytes: self.budget.bytes,
+            max_bytes: self.budget.max_bytes,
+            decoded_bytes: self.budget.decoded_bytes,
+            max_decoded_bytes: self.budget.max_decoded_bytes,
             commits: self.records.len(),
             receipts: self.receipts.len(),
         }
@@ -465,21 +452,11 @@ impl Journal {
             payload,
             hash: hash.clone(),
         };
-        let mut bytes = serde_json::to_vec(&frame).map_err(unavailable)?;
-        bytes.push(b'\n');
         let held = self.reserved.len() + usize::from(reserve.is_some())
             - usize::from(release.as_ref().is_some_and(|r| self.reserved.contains(r)));
-        if self
-            .bytes
-            .saturating_add(bytes.len() as u64)
-            .saturating_add(held as u64 * MAX_LINE as u64)
-            > self.options.max_bytes
-        {
-            return Err(AcxError::new(
-                "storage_full",
-                "journal is full; preserve history and provision more capacity",
-            ));
-        }
+        let (bytes, next_budget) = self
+            .budget
+            .prepare(&frame, (held as u64).saturating_mul(MAX_LINE as u64))?;
         if let Err(e) = self
             .file
             .write_all(&bytes)
@@ -488,7 +465,7 @@ impl Journal {
             self.poisoned = true;
             return Err(unavailable(e));
         }
-        self.bytes += bytes.len() as u64;
+        self.budget = next_budget;
         self.sequence += 1;
         self.prefixes.push(hash.clone());
         self.previous = hash;
@@ -562,16 +539,60 @@ mod tests {
     fn path() -> std::path::PathBuf {
         std::env::temp_dir().join(format!("unge-log-{}", Id::new_v4()))
     }
+    fn open_plain(path: &Path, doc: Id, provider: &str) -> Result<Journal> {
+        Journal::open(
+            path,
+            doc,
+            provider.into(),
+            JournalOptions::default(),
+            LogEncoding::Plain,
+        )
+    }
     fn start(j: &mut Journal, id: &str) -> Result<()> {
         j.begin(id, "request", "authorization", false, false)
+    }
+    #[test]
+    fn compressed_journal_reserves_space_and_recovers_usage_across_modes() {
+        let path = path();
+        let doc = Id::new_v4();
+        let options = JournalOptions {
+            max_bytes: MAX_LINE as u64,
+        };
+        let mut j = Journal::open(
+            &path,
+            doc,
+            "provider".repeat(1024),
+            options,
+            LogEncoding::Zlib,
+        )
+        .unwrap();
+        let usage = j.usage();
+        assert!(usage.bytes < usage.decoded_bytes);
+        assert_eq!(usage.bytes, std::fs::metadata(&path).unwrap().len());
+        assert_eq!(usage.max_decoded_bytes, options.max_bytes * 4);
+        assert_eq!(start(&mut j, "commit").unwrap_err().code, "storage_full");
+        assert_eq!(j.usage(), usage);
+        drop(j);
+
+        let mut j = open_plain(&path, doc, "unused").unwrap();
+        assert_eq!(j.usage().decoded_bytes, usage.decoded_bytes);
+        assert_eq!(j.usage().max_decoded_bytes, j.usage().max_bytes);
+        j.rotate("next".into()).unwrap();
+        let mixed = j.usage();
+        assert_eq!(
+            mixed.bytes - usage.bytes,
+            mixed.decoded_bytes - usage.decoded_bytes
+        );
+        drop(j);
+        assert_eq!(open_plain(&path, doc, "unused").unwrap().usage(), mixed);
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     #[cfg(unix)]
     fn failed_start_write_poison_stops_further_admission() {
         let path = path();
         let doc = Id::new_v4();
-        let mut j =
-            Journal::open(&path, doc, "provider".into(), JournalOptions::default()).unwrap();
+        let mut j = open_plain(&path, doc, "provider").unwrap();
         let before = std::fs::read(&path).unwrap();
         j.file = File::open(&path).unwrap();
         j.file.try_lock().unwrap();
@@ -586,7 +607,7 @@ mod tests {
         assert!(j.records.is_empty());
         assert_eq!(std::fs::read(&path).unwrap(), before);
         drop(j);
-        let j = Journal::open(&path, doc, "unused".into(), JournalOptions::default()).unwrap();
+        let j = open_plain(&path, doc, "unused").unwrap();
         assert!(j.records.is_empty());
         drop(j);
         std::fs::remove_file(path).unwrap();
@@ -596,8 +617,7 @@ mod tests {
     fn failed_finish_write_retains_only_the_durable_start() {
         let path = path();
         let doc = Id::new_v4();
-        let mut j =
-            Journal::open(&path, doc, "provider".into(), JournalOptions::default()).unwrap();
+        let mut j = open_plain(&path, doc, "provider").unwrap();
         start(&mut j, "commit").unwrap();
         j.file = File::open(&path).unwrap();
         j.file.try_lock().unwrap();
@@ -612,7 +632,7 @@ mod tests {
         assert!(j.records["commit"].execution.is_none());
         assert!(j.receipts.is_empty());
         drop(j);
-        let j = Journal::open(&path, doc, "unused".into(), JournalOptions::default()).unwrap();
+        let j = open_plain(&path, doc, "unused").unwrap();
         assert!(j.records["commit"].execution.is_none());
         assert!(j.receipts.is_empty());
         drop(j);
@@ -622,7 +642,7 @@ mod tests {
     fn checksum_and_unknown_version_rejected_without_repairing_history() {
         let path = path();
         let doc = Id::new_v4();
-        let j = Journal::open(&path, doc, "provider".into(), JournalOptions::default()).unwrap();
+        let j = open_plain(&path, doc, "provider").unwrap();
         drop(j);
         let before = std::fs::read(&path).unwrap();
         let mut frame: Frame = serde_json::from_slice(&before).unwrap();
@@ -631,10 +651,7 @@ mod tests {
         bytes.push(b'\n');
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(
-            Journal::open(&path, doc, "unused".into(), JournalOptions::default())
-                .err()
-                .unwrap()
-                .code,
+            open_plain(&path, doc, "unused").err().unwrap().code,
             "storage_corrupt"
         );
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
@@ -654,10 +671,7 @@ mod tests {
         bytes.push(b'\n');
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(
-            Journal::open(&path, doc, "unused".into(), JournalOptions::default())
-                .err()
-                .unwrap()
-                .code,
+            open_plain(&path, doc, "unused").err().unwrap().code,
             "storage_corrupt"
         );
         assert_eq!(std::fs::read(&path).unwrap(), bytes);

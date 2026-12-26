@@ -75,7 +75,30 @@ impl Engine {
         registry: Arc<unge_executor::Registry>,
         options: unge_acx::PersistentHostOptions,
     ) -> ApiResult<Self> {
-        let editor = unge_acx::PersistentEditor::open(path, initial, registry.clone(), options)?;
+        Self::open_persistent_with_encoding(
+            path,
+            initial,
+            registry,
+            options,
+            unge_acx::LogEncoding::Plain,
+        )
+    }
+    /// Configure encoding before any view or Provider can access the shared editor.
+    #[cfg(feature = "acx")]
+    pub fn open_persistent_with_encoding(
+        path: impl AsRef<std::path::Path>,
+        initial: Document,
+        registry: Arc<unge_executor::Registry>,
+        options: unge_acx::PersistentHostOptions,
+        encoding: unge_acx::LogEncoding,
+    ) -> ApiResult<Self> {
+        let editor = unge_acx::PersistentEditor::open_with_encoding(
+            path,
+            initial,
+            registry.clone(),
+            options,
+            encoding,
+        )?;
         let mut engine = Self::from_store(EditorStore::Persistent(Box::new(editor)));
         engine.registry = Some(registry);
         Ok(engine)

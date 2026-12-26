@@ -114,7 +114,7 @@ Registry减少编辑时的重复验证。[集成契约与基准](REGISTRY_VALIDA
 
 Tauri共享编辑的可选持久化见 [Engine持久化](TAURI_PERSISTENCE.md)。示例存储模式需要显式启动参数。
 
-持久日志用量与可复现编辑／恢复计测见 [持久化计测](PERSISTENCE_PROFILING.md)。
+持久日志可选压缩（`--compress-logs`）、用量与可复现编辑／恢复计测见 [持久化计测](PERSISTENCE_PROFILING.md)。
 
 已停止项目可用`backup.py create --compress`压缩归档，见[格式与限量恢复](ACX_BACKUP.md)。
 

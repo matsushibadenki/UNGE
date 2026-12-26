@@ -114,7 +114,7 @@ For offline persistent-host backup generations and restore, see [ACX_BACKUP.md](
 
 For opt-in durable shared Tauri editing, see [Engine persistence](TAURI_PERSISTENCE.md). The sample storage mode requires explicit startup options.
 
-For durable-log counters and reproducible edit/recovery measurements, see [Persistence profiling](PERSISTENCE_PROFILING.md).
+For optional log compression (`--compress-logs`), durable-log counters and reproducible edit/recovery measurements, see [Persistence profiling](PERSISTENCE_PROFILING.md).
 
 Stopped projects can use `backup.py create --compress`; see [backup formats and bounded restore](ACX_BACKUP.md).
 

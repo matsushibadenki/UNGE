@@ -152,4 +152,6 @@ Schema生成の直接依存はschemars 1.2.3。生成器とPort値SchemaはDraft
 
 StateLogUsageは状態ログと履歴の公開済みカウンターだけを返すRustホスト用API。PersistentHost／PersistentEditorとEngineの共有guardから取得し、Documentの複製・ログ追記・新しいIPCを追加しない。[型と計測範囲](PERSISTENCE_PROFILING.md)。
 
+ACXの状態／Receiptは共通のフレーム処理で、従来のJSON行またはその行をzlib圧縮した外側のJSON行を保存する。展開前にレコードと累積の上限を検査し、展開後のsequence・previous・payloadで従来のhashと相互prefixを検証する。保存量／展開量は同期成功後に公開する。両ログの書き込みは引き続き別々に行う。
+
 バックアップmanifest v2はgzip保存bytes/hashと展開後bytes/hashを併記し、旧v1も読み込む。稼働Editorのログを変更せず、検証済みの通常ファイルとv1 manifestを新規復元先へ公開する。ACXのprefix・Receipt・Documentの契約は同じバイト列で維持する。[圧縮と展開上限](ACX_BACKUP.md)。

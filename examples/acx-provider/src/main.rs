@@ -11,6 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut state_limit = false;
     let mut state_options = PersistentHostOptions::default();
     let mut rotate = false;
+    let mut encoding = unge_acx::LogEncoding::Plain;
     let mut journal_limit = false;
     let mut options = unge_acx::JournalOptions::default();
     while let Some(flag) = args.next() {
@@ -21,7 +22,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--state-max-bytes" => { state_limit = true; state_options.max_bytes = args.next().ok_or("--state-max-bytes needs a size")?.parse()?; },
             "--journal-max-bytes" => { journal_limit = true; options.max_bytes = args.next().ok_or("--journal-max-bytes needs a size")?.parse()?; },
             "--rotate-session" => rotate = true,
-            _ => return Err("usage: unge-acx-provider [--document graph.json] [--journal replay.jsonl [--state-log editor.jsonl [--state-max-bytes N]] [--journal-max-bytes N] [--rotate-session]]".into()),
+            "--compress-logs" => encoding = unge_acx::LogEncoding::Zlib,
+            _ => return Err("usage: unge-acx-provider [--document graph.json] [--journal replay.jsonl [--state-log editor.jsonl [--state-max-bytes N]] [--journal-max-bytes N] [--compress-logs] [--rotate-session]]".into()),
         }
     }
     if state_limit && state_path.is_none() {
@@ -33,7 +35,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if journal_path.is_some() && document_path.is_none() {
         return Err("--journal requires --document with a stable Document ID; restore Document state in the host".into());
     }
-    if (rotate || journal_limit) && journal_path.is_none() {
+    if (rotate || journal_limit || encoding == unge_acx::LogEncoding::Zlib)
+        && journal_path.is_none()
+    {
         return Err("journal options require --journal".into());
     }
     if let (Some(state), Some(journal)) = (&state_path, &journal_path)
@@ -50,11 +54,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let registry = Arc::new(unge_executor::math_registry());
     let host: Arc<dyn GraphHost> = if let Some(path) = state_path {
-        Arc::new(PersistentHost::open(
+        Arc::new(PersistentHost::open_with_encoding(
             path,
             document,
             registry.clone(),
             state_options,
+            encoding,
         )?)
     } else {
         let editor = Editor::new(document, 256)?.with_validator(registry.clone())?;
@@ -68,7 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut provider =
         Provider::new(host, registry, Policy::math_demo()).with_execution(execution, |_| {})?;
     if let Some(path) = journal_path {
-        provider = provider.with_journal(path, options)?;
+        provider = provider.with_journal_encoding(path, options, encoding)?;
     }
     if rotate {
         provider.rotate_session()?;

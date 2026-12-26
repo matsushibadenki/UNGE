@@ -52,16 +52,39 @@ pub trait GraphHost: Send + Sync {
     }
 }
 pub fn check_snapshot(snapshot: &Snapshot, document: Id, expected_revision: u64) -> Result<()> {
-    if snapshot.document.graph().id != document {
+    check_version(
+        snapshot.document.graph().id,
+        snapshot.revision,
+        document,
+        expected_revision,
+    )
+}
+
+pub(crate) fn check_editor(editor: &Editor, document: Id, expected_revision: u64) -> Result<()> {
+    check_version(
+        editor.document().graph().id,
+        editor.revision(),
+        document,
+        expected_revision,
+    )
+}
+
+fn check_version(
+    current_id: Id,
+    revision: u64,
+    document: Id,
+    expected_revision: u64,
+) -> Result<()> {
+    if current_id != document {
         return Err(AcxError::new(
             "document_mismatch",
             "document does not match the host",
         ));
     }
-    if snapshot.revision != expected_revision {
+    if revision != expected_revision {
         return Err(AcxError::new(
             "revision_conflict",
-            format!("current revision is {}", snapshot.revision),
+            format!("current revision is {revision}"),
         ));
     }
     Ok(())
@@ -100,7 +123,7 @@ impl GraphHost for MemoryHost {
             .editor
             .lock()
             .map_err(|e| AcxError::new("host_unavailable", e))?;
-        check_snapshot(&snapshot(&editor), document, expected_revision)?;
+        check_editor(&editor, document, expected_revision)?;
         editor.execute(command)?;
         Ok(snapshot(&editor))
     }
@@ -109,7 +132,7 @@ impl GraphHost for MemoryHost {
             .editor
             .lock()
             .map_err(|e| AcxError::new("host_unavailable", e))?;
-        check_snapshot(&snapshot(&editor), document, expected_revision)?;
+        check_editor(&editor, document, expected_revision)?;
         if !editor.undo()? {
             return Err(AcxError::new(
                 "recovery_unavailable",

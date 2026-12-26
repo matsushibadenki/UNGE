@@ -14,7 +14,7 @@ agent = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(agent)
 
 
-def run(binary, hold=False):
+def run(binary, hold=False, compress_logs=False):
     with tempfile.TemporaryDirectory(prefix='unge-tauri-state-') as directory:
         folder = Path(directory)
         doc = folder / 'seed.json'
@@ -26,7 +26,7 @@ def run(binary, hold=False):
         options = ['--document',str(doc),'--state-log',str(folder/'state.jsonl'),'--journal',str(folder/'replay.jsonl')]
         client = None
         try:
-            client = agent.Agent(binary, desktop=True, extra_args=options)
+            client = agent.Agent(binary, desktop=True, extra_args=options + (['--compress-logs'] if compress_logs else []))
             before = client.call('observe', {'query':'summary'})
             node = str(uuid.uuid4())
             intent = {'kind':'edit','document_id':before['documentId'],'expected_revision':0,
@@ -43,6 +43,9 @@ def run(binary, hold=False):
             assert (saved['nodes'],saved['revision']) == (1,1)
             client.close()
             assert client.process.returncode == 0
+            if compress_logs:
+                for name in ('state.jsonl', 'replay.jsonl'):
+                    assert any('zlib_v1' in json.loads(line) for line in (folder / name).read_bytes().splitlines())
             client = agent.Agent(binary, desktop=True, extra_args=options)
             assert client.call('observe', {'query':'summary'}) == saved
             assert client.call('execute', execute) == result
@@ -68,5 +71,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', type=Path, default=ROOT/'target/debug/unge-tauri-host')
     parser.add_argument('--hold', action='store_true')
+    parser.add_argument('--compress-logs', action='store_true')
     args = parser.parse_args()
-    run(args.binary, args.hold)
+    run(args.binary, args.hold, args.compress_logs)

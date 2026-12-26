@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Measure stored bytes for a synthetic stopped Rust Provider; no timing claims."""
+import argparse
+import base64
 import hashlib
 import importlib.util
 import json
@@ -16,7 +18,7 @@ agent = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(agent)
 
 
-def measure():
+def measure(compress_logs=False):
     with tempfile.TemporaryDirectory(prefix='unge-backup-measure-') as directory:
         folder = Path(directory)
         seed = folder/'seed.json'
@@ -31,6 +33,8 @@ def measure():
             'graph':{'id':str(uuid.UUID(int=100000)),'name':'compressed backup fixture','nodes':nodes,'edges':{},'groups':{}},'placement':placement}, separators=(',',':')))
         state, replay = folder/'state.jsonl', folder/'replay.jsonl'
         options = ['--document',str(seed),'--state-log',str(state),'--journal',str(replay)]
+        if compress_logs:
+            options.append('--compress-logs')
         client = agent.Agent(ROOT/'target/debug/unge-acx-provider',extra_args=options)
         try:
             summary = client.call('observe',{'query':'summary'})
@@ -48,6 +52,23 @@ def measure():
         finally:
             client.close()
         assert summary['nodes'] == 1000 and summary['revision'] == 16
+        logs = {}
+        for role, path in [('state', state), ('replay', replay)]:
+            lines = path.read_bytes().splitlines(keepends=True)
+            decoded = packed = 0
+            for line in lines:
+                frame = json.loads(line)
+                if 'zlib_v1' in frame:
+                    raw = zlib.decompress(base64.b64decode(frame['zlib_v1'], validate=True))
+                    assert len(raw) == frame['decoded_bytes'] and raw.endswith(b'\n')
+                    assert 'payload' in json.loads(raw)
+                    packed += 1
+                    decoded += len(raw)
+                else:
+                    decoded += len(line)
+            assert not compress_logs or packed > 0
+            logs[role] = {'records':len(lines), 'compressed_records':packed,
+                          'stored_bytes':path.stat().st_size, 'decoded_bytes':decoded}
         cases = []
         for compressed in (False, True):
             target = folder/('gzip' if compressed else 'plain')
@@ -77,8 +98,11 @@ def measure():
                 'payload_bytes':sum(f['stored_bytes'] for f in files),'generation_bytes_including_manifest':total,
                 'files':files,'restored_bytes_equal':True,'provider_revision':summary['revision'],'original_receipt_replayed':True})
         return {'version':1,'python':sys.version.split()[0],'zlib':zlib.ZLIB_RUNTIME_VERSION,'nodes':1000,'edits':16,'edges':0,'resources':0,'compression_level':6,'cases':cases,
-            'scope':'Synthetic local archive byte counts, including manifest separately; not latency, cold recovery, active-log compaction or typical-project compression guarantees.'}
+            'active_logs':logs, 'compress_logs':compress_logs,
+            'scope':'Synthetic local log and archive byte counts. No latency, cold recovery or typical-project compression guarantees.'}
 
 
 if __name__ == '__main__':
-    print(json.dumps(measure(),indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--compress-logs', action='store_true')
+    print(json.dumps(measure(parser.parse_args().compress_logs),indent=2))

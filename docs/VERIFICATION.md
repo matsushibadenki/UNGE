@@ -579,3 +579,41 @@ English: Both 195-test configurations, strict Clippy, contracts/ACX/backup/TypeS
 
 - Rustワークスペース197件、Clippy、Metal実GPUテスト4件成功。クロスフェードの不透明度と文字描画順、動きを減らす設定での中止を追加検証。
 - macOSの独立WebviewWindowでSimple仕上げのボタンとスライダーをダーク／ライトで表示確認。グループの折りたたみ・展開を操作し、フェード途中と完了後のカード・ポート・接続線の表示を確認。
+
+## 2026-12-07: pollster 1.0.3
+
+macOS arm64／Apple M4 Metal／Rust 1.99.1。標準／all-features各197件（失敗0、ignored 7）、両構成all-targets Clippy（-D warnings）、fmt、17契約、Schema8件、ACX7件、バックアップ12件、headless42、TypeScript strict、4群の3言語UI／motion／JS構文が成功。初回Schema検査のjsonschema不足を一時venvの4.26.0で補い、再実行成功。[検証詳細](dependencies/2026-12-07-verification.json)。
+
+旧pollster 1.0.1の再入通知停止は20秒上限で再現し、新1.0.3のReady／IntoFuture／自己wake／再入各1,000回、別スレッドwake500回、panic捕捉後の回復が成功。[ソースと比較出力](dependencies/2026-12-07-pollster-probe.json)。旧版失敗は意図した回帰再現であり、更新後の検証失敗ではない。実GPU4件、両テーマ×3言語×2ズームのnative Surface360フレーム（スキップ0、欠字／GPUエラーなし）、通常起動アプリの移動／メニューUndo／3言語文字、Tauri再起動後の元Receipt／execute再送が成功。性能認定は行わない。
+
+English: Both 197-test configurations, strict Clippy, contracts/ACX/backup/UI/motion, four real-GPU tests, 360 native Surface frames and restart receipt replay pass. The old executor deadlock is deliberately reproduced; the updated probe passes. Other platforms, minimum toolchains, physical input conditions and Anime.js native animation visual quality are unverified.
+
+简体中文：两种配置各197项测试、严格Clippy、契约／ACX／备份／UI／motion、实际GPU四项、native Surface 360帧及重启Receipt重放通过。有意重现旧executor死锁，新版探针通过。其他平台、最低工具链、物理输入条件及Anime.js原生动画视觉品质仍未验证。
+
+## 2026-12-14: sha2 0.11.3／serde_json 1.0.157
+
+Rust 1.99.1／macOS arm64、Python 3.10.18、Node 26.12.1。sha2単独→serde_json追加の各段階で標準・all-features各197件、両構成厳格Clippy、fmt、17契約一致、Schema8件、ACX7件、バックアップ12件、headless42、TypeScript 7.0.2 strict、3言語UI4群／motion／JS構文が成功。jsonschemaは既存4.25.0と一時venvの最新4.26.0で関連Python検査を確認。[全記録](dependencies/2026-12-14-verification.json)。
+
+Python hashlibを参照したSHA-2の13,860照合（通常／soft／実CPU確認後の明示AArch64 SHA-256）が成功。正常JSON10,084例の旧新版出力バイト一致、不正／入れ子の疑似RawValue拒否・正規RawValue保持・UTF-8エラーを確認。プローブ初回の疑似Mapを正規RawValue作成経路とする前提を修正し、再実行成功。旧binaryで作った2ログ／Receiptは新旧両方向の再起動・rotation・36組の再送で1ノード／revision 1／値42を維持。実Tauriの2起動でも元Receipt／結果／状態が一致した。[再現データとスクリプト](dependencies/2026-12-14-replay-probe.json)。
+
+English: Staged workspace/Clippy/contract checks pass, as do independent SHA-2/JSON probes, original durable Receipt replay across old/new binaries and real Tauri restart. No rendering changes; ignored GPU/Surface/input checks were not repeated. Other CPUs/backends, minimum toolchains and distribution remain unverified.
+
+简体中文：分步workspace／Clippy／契约、独立SHA-2／JSON探针、旧新binary间持久化Receipt重放及实际Tauri重启验证通过。描画未变，未重复ignored GPU／Surface／指针检查。其他CPU／backend、最低工具链与正式发布仍未验证。
+
+## 2026-12-21: cc／TypeScript
+
+macOS arm64、Apple clang 21、Rust 1.99.1。workspace標準197件／all-features 197件、厳格Clippy、fmt、headless 42、Tauriホストビルド、独立C/C++リンク・実行42が成功。Node 22.24.0／TypeScript 7.1.2でIPC型検査成功、17契約一致、Schema8件成功。[記録](dependencies/2026-12-21-verification.json)。
+
+English: macOS C/C++ and Tauri builds, Rust tests, strict Clippy, Node 22 type checking and contract checks passed. Windows and GPU runtime checks were not run.
+
+简体中文：macOS C/C++ 和 Tauri 构建、Rust 测试、严格 Clippy、Node 22 类型检查和契约验证均通过。此次未执行 Windows 和 GPU 运行验证。
+
+## 2026-12-26 稼働ログの圧縮 / Active log compression / 运行日志压缩
+
+macOSでworkspace標準200件成功、失敗0件、ignored 7件。fmt、全ターゲットの厳格Clippy、17契約、Schema 8件、ACX 8件、バックアップ12件が成功。依存先`block 0.1.6`の将来互換性警告は継続。GPU変更はなく、実GPU専用テストは再実行していません。
+
+`python3 scripts/test_tauri_persistence.py --compress-logs`で実Tauriを2回起動し、圧縮保存から通常設定で1ノード・revision 1・値42・元Receiptを復元。`python3 scripts/measure_backup.py --compress-logs`で[合成例](PERSISTENCE_PROFILING.md)の通常／gzip両バックアップを復元し、ログのバイト列とrevision 16、元Receiptの再送を確認しました。
+
+English — All 200 active workspace tests, formatting, strict Clippy and contract, ACX and backup checks passed. The macOS Tauri sample reopened compressed logs in Plain mode and replayed the original receipt. Both backup formats restored identical bytes. The block 0.1.6 future compatibility warning remains. Dedicated GPU tests were skipped.
+
+简体中文 — 工作区200项常规测试、格式、严格Clippy、契约、ACX和备份检查通过。macOS Tauri示例以Plain模式重开压缩日志并重放原Receipt。两种备份格式均逐字节恢复。block 0.1.6仍有未来兼容性警告。未重复执行GPU专项测试。

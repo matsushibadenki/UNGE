@@ -9,6 +9,7 @@ pub struct Options {
     pub state: Option<PathBuf>,
     pub replay: Option<PathBuf>,
     pub stdio: bool,
+    pub encoding: unge_acx::LogEncoding,
 }
 impl Options {
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, String> {
@@ -17,6 +18,7 @@ impl Options {
         while let Some(flag) = args.next() {
             match flag.as_str() {
                 "--acx-stdio" => options.stdio = true,
+                "--compress-logs" => options.encoding = unge_acx::LogEncoding::Zlib,
                 "--document" | "--state-log" | "--journal" => {
                     let path = args
                         .next()
@@ -37,7 +39,9 @@ impl Options {
         let count = usize::from(options.document.is_some())
             + usize::from(options.state.is_some())
             + usize::from(options.replay.is_some());
-        if count != 0 && (count != 3 || !options.stdio) {
+        if (count != 0 || options.encoding == unge_acx::LogEncoding::Zlib)
+            && (count != 3 || !options.stdio)
+        {
             return Err("persistent mode requires --acx-stdio --document SEED --state-log STATE --journal REPLAY".into());
         }
         Ok(options)
@@ -53,8 +57,14 @@ impl Options {
                     return Err("restore both state/replay logs together".into());
                 }
                 let seed = Document::from_json(&std::fs::read(document)?)?;
-                Engine::open_persistent(state, seed, registry, Default::default())
-                    .map_err(|e| format!("{}: {}", e.code, e.message).into())
+                Engine::open_persistent_with_encoding(
+                    state,
+                    seed,
+                    registry,
+                    Default::default(),
+                    self.encoding,
+                )
+                .map_err(|e| format!("{}: {}", e.code, e.message).into())
             }
             _ => Ok(Engine::from_registry(seed, 256, registry)?),
         }
@@ -69,7 +79,15 @@ mod tests {
         assert!(parse("").is_ok());
         assert!(parse("--acx-stdio").is_ok());
         assert!(parse("--acx-stdio --document seed --state-log state --journal replay").is_ok());
+        assert_eq!(
+            parse("--acx-stdio --document seed --state-log state --journal replay --compress-logs")
+                .unwrap()
+                .encoding,
+            unge_acx::LogEncoding::Zlib
+        );
         for bad in [
+            "--compress-logs",
+            "--acx-stdio --compress-logs",
             "--document seed",
             "--state-log",
             "--document --journal replay",

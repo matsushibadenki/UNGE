@@ -259,7 +259,7 @@ fn main() {
                     unge_acx::Policy::math_demo(),
                 );
                 Some(if let Some(path) = &storage.replay {
-                    provider.with_journal(path, Default::default())?
+                    provider.with_journal_encoding(path, Default::default(), storage.encoding)?
                 } else {
                     provider
                 })

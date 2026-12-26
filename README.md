@@ -184,6 +184,6 @@ Registryの重複検証を削減しました。[取り込み契約と比較例](
 
 Tauriの共有編集も保存する場合は [共有Engineの永続化](docs/TAURI_PERSISTENCE.md) を参照してください。サンプルの保存モードは明示的に有効化します。
 
-永続ログの容量監視と再現可能な編集／復元計測は [保持量APIとベンチマーク](docs/PERSISTENCE_PROFILING.md) を参照してください。
+永続ログの任意圧縮（`--compress-logs`）、容量監視と再現可能な編集／復元計測は [保持量APIとベンチマーク](docs/PERSISTENCE_PROFILING.md) を参照してください。
 
 停止済みプロジェクトは `backup.py create --compress` で圧縮退避できます。[形式・展開上限・復元手順](docs/ACX_BACKUP.md#圧縮世代と展開上限)。

@@ -52,7 +52,7 @@ Rustで2 View間のUI／AI／Group／Pointer／Undo／Redoの復元、同revisio
 
 macOSの実Tauriを2回起動し、1ノード／revision 1／値42と元Receiptを照合しました。CUA画面でも再起動後のGPUノードとWebViewを確認しました。実プロセス検証は`cargo build --locked -p unge-tauri-host`後に`python3 scripts/test_tauri_persistence.py`で再現できます。GUIを開く任意テストのためCIに自動追加していません。テストは一時的なseed・両ログ・パネル設定を使います。
 
-⭕️ [Pending] Windows／Linux実機、実電源断、最低Rust版、巨大Documentの速度／メモリー、永続モードでの実画面ドラッグ・ドッキングと長時間運用。2ログ単一トランザクション・旧ログ移行・圧縮は未実装です。
+⭕️ [Pending] Windows／Linux実機、実電源断、最低Rust版、巨大Documentの速度／メモリー、永続モードでの実画面ドラッグ・ドッキングと長時間運用。2ログ単一トランザクションと旧ログ移行は未実装です。
 
 ## English
 
@@ -75,3 +75,5 @@ Embedded-host users must call `PersistentEditor::check()` under their own mutex 
 自行嵌入PersistentEditor时，在宿主mutex内先调用check再提供读取；editor引用是只读的最后公开状态，修改必须通过execute／undo／redo。继承原日志预算、writer排他、损坏保全、确定性兼容validator和成对备份约定。稳定storage code具备三语UI文案，wire类型不变。Rust测试覆盖恢复、并发View、失败原子性、原Receipt重放及回退拒绝。macOS真实重启与CUA画面确认恢复的节点／WebView，上述可选脚本会打开原生窗口。其他平台、断电、最低工具链、大Document、持久模式的实画面拖动／停靠及长期运行待验证。
 
 状態ログの保持量照会と、メモリー内Editor／PersistentEditorの比較は [PERSISTENCE_PROFILING.md](PERSISTENCE_PROFILING.md) を参照。Storage counters and reproducible profiling are available through this guide. 状态日志用量与可复现比较见该指南。
+
+永続モードでの任意圧縮は`--compress-logs`で有効にします。[設定と互換性 / Configuration and compatibility / 配置与兼容性](PERSISTENCE_PROFILING.md)。Enable optional compression in persistent mode with `--compress-logs`. 持久模式可通过`--compress-logs`启用可选压缩。

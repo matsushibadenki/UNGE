@@ -65,12 +65,19 @@ class AcxInteropTests(unittest.TestCase):
         finally:
             client.close()
     def test_persistent_editor_state_and_receipt_survive_stdio_restart(self):
+        self.check_persistent_pair(False)
+
+    def test_compressed_pair_survives_restart_rotation_and_rejects_rollback(self):
+        self.check_persistent_pair(True)
+
+    def check_persistent_pair(self, compress):
         with tempfile.TemporaryDirectory(prefix='unge-state-') as directory:
             folder = Path(directory)
             document = folder / 'seed.json'
             document.write_text(json.dumps({'schema_version':1,'engine_version':'0.1.0','plugin_versions':{},'graph':{'id':str(uuid.uuid4()),'name':'saved editor','nodes':{},'edges':{},'groups':{}},'placement':{}}))
             options = ['--document',str(document),'--journal',str(folder/'replay.jsonl'),'--state-log',str(folder/'state.jsonl')]
-            client = agent.Agent(ROOT / 'target/debug/unge-acx-provider', extra_args=options)
+            client = agent.Agent(ROOT / 'target/debug/unge-acx-provider',
+                                 extra_args=options + (['--compress-logs'] if compress else []))
             try:
                 before = client.call('observe', {'query':'summary'})
                 early_state = (folder/'state.jsonl').read_bytes()
@@ -90,6 +97,17 @@ class AcxInteropTests(unittest.TestCase):
             import subprocess
             saved_state = (folder/'state.jsonl').read_bytes()
             saved_replay = (folder/'replay.jsonl').read_bytes()
+            if compress:
+                import base64
+                import zlib
+                for log in (saved_state, saved_replay):
+                    lines = [json.loads(line) for line in log.splitlines()]
+                    packed = [line for line in lines if 'zlib_v1' in line]
+                    self.assertTrue(packed)
+                    for line in packed:
+                        raw = zlib.decompress(base64.b64decode(line['zlib_v1'], validate=True))
+                        self.assertEqual(len(raw), line['decoded_bytes'])
+                        self.assertIn('payload', json.loads(raw))
             for name, old in [('state.jsonl',early_state),('replay.jsonl',early_replay)]:
                 (folder/name).write_bytes(old)
                 process = subprocess.run([str(ROOT/'target/debug/unge-acx-provider'),*options],input='',text=True,capture_output=True)

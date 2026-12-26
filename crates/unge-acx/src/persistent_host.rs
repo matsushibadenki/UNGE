@@ -1,12 +1,15 @@
 //! Durable standalone editor. Receipt replay remains the Provider journal's responsibility.
 use crate::{
-    AcxError, GraphHost, HostPersistence, LogCheckpoint, Result, Snapshot, check_snapshot,
-    hash_bytes,
+    AcxError, GraphHost, HostPersistence, LogCheckpoint, Result, Snapshot, host::check_editor,
+};
+use crate::{
+    LogEncoding,
+    log_frames::{Frame, LogBudget, digest},
 };
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, OpenOptions},
-    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
+    io::{BufReader, Seek, SeekFrom, Write},
     path::Path,
     sync::{Arc, Mutex},
 };
@@ -35,6 +38,9 @@ impl Default for PersistentHostOptions {
 pub struct StateLogUsage {
     pub bytes: u64,
     pub max_bytes: u64,
+    /// Original frame bytes (including newlines) and cumulative replay bound.
+    pub decoded_bytes: u64,
+    pub max_decoded_bytes: u64,
     pub records: u64,
     pub revision: u64,
     pub undo_steps: usize,
@@ -64,21 +70,12 @@ enum Event {
         expected_revision: u64,
     },
 }
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Frame {
-    sequence: u64,
-    previous: String,
-    payload: String,
-    hash: String,
-}
 struct State {
     file: File,
     editor: Editor,
-    bytes: u64,
+    budget: LogBudget,
     sequence: u64,
     previous: String,
-    max_bytes: u64,
     poisoned: bool,
     prefixes: Vec<String>,
     replay: Option<LogCheckpoint>,
@@ -100,9 +97,6 @@ fn snapshot(editor: &Editor) -> Snapshot {
         document: editor.document().clone(),
         revision: editor.revision(),
     }
-}
-fn digest(sequence: u64, previous: &str, payload: &str) -> String {
-    hash_bytes(format!("{sequence}:{previous}:{payload}").as_bytes())
 }
 fn edit(editor: &mut Editor, event: &Event) -> Result<()> {
     let expected = match event {
@@ -155,8 +149,21 @@ impl PersistentHost {
         validator: Arc<dyn DocumentValidator>,
         options: PersistentHostOptions,
     ) -> Result<Self> {
+        Self::open_with_encoding(path, initial, validator, options, LogEncoding::Plain)
+    }
+    /// Select how to store new frames without rewriting existing history.
+    pub fn open_with_encoding(
+        path: impl AsRef<Path>,
+        initial: Document,
+        validator: Arc<dyn DocumentValidator>,
+        options: PersistentHostOptions,
+        encoding: LogEncoding,
+    ) -> Result<Self> {
         Ok(Self {
-            state: Mutex::new(PersistentEditor::open(path, initial, validator, options)?.state),
+            state: Mutex::new(
+                PersistentEditor::open_with_encoding(path, initial, validator, options, encoding)?
+                    .state,
+            ),
         })
     }
 }
@@ -169,6 +176,16 @@ impl PersistentEditor {
         validator: Arc<dyn DocumentValidator>,
         options: PersistentHostOptions,
     ) -> Result<Self> {
+        Self::open_with_encoding(path, initial, validator, options, LogEncoding::Plain)
+    }
+    /// Select how to store new frames without rewriting existing history.
+    pub fn open_with_encoding(
+        path: impl AsRef<Path>,
+        initial: Document,
+        validator: Arc<dyn DocumentValidator>,
+        options: PersistentHostOptions,
+        encoding: LogEncoding,
+    ) -> Result<Self> {
         if options.max_bytes < 1024 {
             return Err(AcxError::new(
                 "invalid_policy",
@@ -176,7 +193,7 @@ impl PersistentEditor {
             ));
         }
         let path = path.as_ref();
-        let mut editor = Editor::with_history_limits(initial.clone(), options.history)?
+        let editor = Editor::with_history_limits(initial.clone(), options.history)?
             .with_validator(validator.clone())?;
         let mut create_options = OpenOptions::new();
         create_options.read(true).write(true).create_new(true);
@@ -212,11 +229,10 @@ impl PersistentEditor {
         }
         let mut state = State {
             file,
-            editor: editor.clone(),
-            bytes: 0,
+            editor,
+            budget: LogBudget::new(options.max_bytes, MAX_FRAME, encoding),
             sequence: 0,
             previous: String::new(),
-            max_bytes: options.max_bytes,
             poisoned: false,
             prefixes: Vec::new(),
             replay: None,
@@ -251,25 +267,11 @@ impl PersistentEditor {
                 return Err(corrupt("existing editor log is empty"));
             }
             let mut reader = BufReader::new(state.file.try_clone().map_err(storage)?);
-            loop {
-                let mut line = Vec::new();
-                let read = (&mut reader)
-                    .take(MAX_FRAME as u64 + 1)
-                    .read_until(b'\n', &mut line)
-                    .map_err(storage)?;
-                if read == 0 {
-                    break;
-                }
-                if read > MAX_FRAME || line.last() != Some(&b'\n') {
-                    return Err(corrupt("oversized or incomplete editor frame"));
-                }
-                let frame: Frame = serde_json::from_slice(&line).map_err(corrupt)?;
-                if frame.sequence != state.sequence
-                    || frame.previous != state.previous
-                    || frame.hash != digest(frame.sequence, &frame.previous, &frame.payload)
-                {
-                    return Err(corrupt("editor log chain mismatch"));
-                }
+            while let Some(frame) =
+                state
+                    .budget
+                    .read(&mut reader, state.sequence, &state.previous)?
+            {
                 let event: Event = serde_json::from_str(&frame.payload).map_err(corrupt)?;
                 if state.sequence == 0 {
                     match event {
@@ -293,7 +295,7 @@ impl PersistentEditor {
                                     "restore the original editor history limits",
                                 ));
                             }
-                            editor = Editor::with_history_limits(document, options.history)
+                            state.editor = Editor::with_history_limits(document, options.history)
                                 .and_then(|e| e.with_validator(validator.clone()))
                                 .map_err(corrupt)?;
                         }
@@ -303,14 +305,12 @@ impl PersistentEditor {
                     state.validate_replay(&checkpoint)?;
                     state.replay = Some(checkpoint);
                 } else {
-                    edit(&mut editor, &event).map_err(corrupt)?;
+                    edit(&mut state.editor, &event).map_err(corrupt)?;
                 }
                 state.sequence += 1;
                 state.prefixes.push(frame.hash.clone());
                 state.previous = frame.hash;
-                state.bytes += read as u64;
             }
-            state.editor = editor;
         }
         state.file.seek(SeekFrom::End(0)).map_err(storage)?;
         state.file.sync_all().map_err(storage)?;
@@ -367,7 +367,7 @@ impl PersistentHost {
     fn transact(&self, document: Id, expected_revision: u64, event: Event) -> Result<Snapshot> {
         let mut state = self.state.lock().map_err(storage)?;
         state.check()?;
-        check_snapshot(&snapshot(&state.editor), document, expected_revision)?;
+        check_editor(&state.editor, document, expected_revision)?;
         state.transact(event)?;
         Ok(snapshot(&state.editor))
     }
@@ -385,8 +385,10 @@ impl State {
         self.check()?;
         let history = self.editor.history_stats();
         Ok(StateLogUsage {
-            bytes: self.bytes,
-            max_bytes: self.max_bytes,
+            bytes: self.budget.bytes,
+            max_bytes: self.budget.max_bytes,
+            decoded_bytes: self.budget.decoded_bytes,
+            max_decoded_bytes: self.budget.max_decoded_bytes,
             records: self.sequence,
             revision: self.editor.revision(),
             undo_steps: history.undo_steps,
@@ -441,15 +443,7 @@ impl State {
             payload,
             hash: hash.clone(),
         };
-        let mut bytes = serde_json::to_vec(&frame).map_err(storage)?;
-        bytes.push(b'\n');
-        if bytes.len() > MAX_FRAME || self.bytes.saturating_add(bytes.len() as u64) > self.max_bytes
-        {
-            return Err(AcxError::new(
-                "storage_full",
-                "editor log capacity exhausted; preserve existing history",
-            ));
-        }
+        let (bytes, next_budget) = self.budget.prepare(&frame, 0)?;
         if let Err(e) = self
             .file
             .write_all(&bytes)
@@ -458,7 +452,7 @@ impl State {
             self.poisoned = true;
             return Err(storage(e));
         }
-        self.bytes += bytes.len() as u64;
+        self.budget = next_budget;
         self.sequence += 1;
         self.prefixes.push(hash.clone());
         self.previous = hash;

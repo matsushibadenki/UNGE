@@ -94,7 +94,8 @@
 - 🟢 [Done] 期限切れ未実行preflightの自動／明示的回収、Rustホストの保持件数照会。実行済み結果・Receipt・jobの再送を維持。[保持運用](ACX_RETENTION.md)。
 - 🟢 [Done] 任意の永続ジャーナルによる開始guard・結果/Receipt保存と再起動後の再送、単一writer排他、実行中を拒否するProvider epoch切り替え。[有効化と復元範囲](ACX_DURABILITY.md)。
 - 🟢 [Done] CLI／サーバー向けPersistentHostでDocument・revision・Undo/Redoを同期保存し、Receiptログと組み合わせて再起動後の状態と再送を維持。[取り込みと保証の境界](ACX_EDITOR_PERSISTENCE.md)。
-- 🟠 [Next] 別実装Providerとの相互運用、状態／Receiptの単一トランザクション、稼働ログの圧縮運用
+- 🟢 [Done] 状態／Receiptログの追記時に圧縮を選択可能。従来形式との混在、復元、展開量制限に対応。[設定と計測](PERSISTENCE_PROFILING.md)
+- 🟠 [Next] 別実装Providerとの相互運用、状態／Receiptの単一トランザクション、履歴と再送を維持したチェックポイントからの復元と旧記録の整理
 - 🔴 [Later] MCP/A2A binding、署名、多ユーザー認証、外部副作用や課金を伴う実行Profile
 
 ## 今回の優先順位（2026-10-05）
@@ -326,3 +327,45 @@ English: The pinned Tauri/Wry/Tao stack is validated on macOS, including shared-
 
 - 🟢 [Done] 折りたたみ・展開を280msのイージング付きクロスフェードで表示。変更のない描画要素の不透明度を維持し、文字の描画順を保持。「動きを減らす」設定時は即座に切り替え。
 - 🟢 [Done] web-components3Dのsimpleを参考に、スライダーを溝・立体つまみ・中央目印、ボタンを丸い縁・陰影・押し込みの仕上げに統一。ダーク／ライト、フォーカス、無効状態に対応。
+
+## 2026-12-07: pollsterのstable更新
+
+- 🟢 [Done] pollster 1.0.1→1.0.3。旧版で再入通知の停止を再現し、新版の有界プローブとRust両構成各197件／厳格Clippy／実GPU4件／Surface360フレーム／native入力・3言語／Tauri再起動再送が成功。[版・一次資料・保留候補](DEPENDENCY_UPDATES.md#2026-12-07-pollsterの再入通知処理)。
+- 🟢 [Done] 追加された同梱Anime.js 5.0.0の最新版stableと公式npm bundleのバイト一致を確認。TypeScript 7.0.2／jsonschema 4.26.0も維持。
+- 🟠 [Next] wgpuの最新候補31.0.1への段階移行、serde_json／sha2の保存・Receipt互換性確認、他の推移候補の個別更新。
+- ⭕️ [Pending] 他OS／CPU／WASM／最低Rust版／署名配布／物理入力条件。Anime.jsのTauri実画面でのアニメーション品質は引き続きPending。
+
+English: pollster 1.0.3 passes reentrant-wake regression, both 197-test configurations, strict Clippy, real-GPU/native Surface/input and durable replay checks on macOS. Anime.js provenance is verified; native animation visual QA and other targets remain Pending.
+
+简体中文：pollster 1.0.3在macOS通过重入通知回归、两种配置各197项测试、严格Clippy、实际GPU／native Surface／指针输入和持久化重放。已核对Anime.js官方配布；原生动画视觉QA与其他平台仍为Pending。
+
+## 2026-12-14: 保存JSONとhash依存
+
+- 🟢 [Done] sha2 0.11.3、serde_json 1.0.157へ2段階で限定更新。各段階の両Rust構成各197件・厳格Clippy・契約／ACX／バックアップ、独立hash13,860照合と正常JSON10,084例の旧新バイト一致を確認。旧ログ／Receiptを新旧binaryで往復しrotation／再送でも再編集なし。実Tauri再起動も成功。[一次資料・対象範囲](DEPENDENCY_UPDATES.md)。
+- 🟠 [Next] Tauri 2.13.1／runtime-wry 2.14.0／build系2.8.1、wgpu 31.0.1、Anime.js 5.0.1と他の推移候補を個別の関連回帰検証とともに進める。exact pinは維持。
+- ⭕️ [Pending] 他OS／CPU／WASM、最低Rust版、署名配布、物理入力条件、Anime.js native visual QA。GPU／Surface／ポインター／3言語描画は今回再実行せず、既存の認定範囲を拡張しない。
+
+English: sha2/serde_json updates preserve original persisted receipts and state across binary changes and Provider rotation. Both staged 197-test configurations and independent hash/JSON probes pass. Rendering checks were not repeated; other targets and native animation visual QA remain Pending.
+
+简体中文：sha2／serde_json更新后，原持久化Receipt与状态在binary切换及Provider rotation中保持一致。两个阶段的两种配置各197项测试与独立hash／JSON探针通过。未重复描画验证，其他平台与原生动画视觉QA仍为Pending。
+
+## 2026-12-21: ビルド依存と型検査
+
+- 🟢 [Done] cc 1.15.0／find-msvc-tools 0.1.18のmacOSビルド検証と、CI TypeScript 7.1.2のNode 22型検査・生成契約検証。[更新記録](DEPENDENCY_UPDATES.md)。
+- 🟠 [Next] Tauriの一式更新、wgpu 31.0.1への段階移行、Anime.js 5.1.0のWebView検証。
+- ⭕️ [Pending] Windows MSVC実機、その他のターゲットと最低Rust版。GPU回帰の既存検証範囲は拡張していない。
+
+English: Native build and Node 22 type checks pass on macOS; MSVC and other targets remain pending.
+
+简体中文：macOS 原生构建及 Node 22 类型检查通过；MSVC 与其他目标待验证。
+
+## 2026-12-26 稼働ログの圧縮
+
+- 🟢 [Done] ProviderとTauriの`--compress-logs`、保存量・展開量の上限と使用量、通常行と圧縮行の混在復元。1,000ノード・16編集の合成例では状態／Receipt合計で約83%削減。[計測と旧版の制約](PERSISTENCE_PROFILING.md)。
+- 🟢 [Done] 編集前のDocument ID・revision照合とログ復元時に不要な複製を削減。編集確定前の検証用コピーは維持。
+- 🟠 [Next] 再生する履歴量を抑えるチェックポイントと、状態／Receiptの単一トランザクション。
+- ⭕️ [Pending] 他OSでの再起動、電源断、長期運用時の復元時間とメモリー使用量。
+
+English — Optional compression preserves mixed logs and replay. The synthetic example saves about 83% across both logs. Bounded recovery from checkpoints and atomic writes across logs remain open.
+
+简体中文 — 可选压缩支持混合日志与重放。合成样本中两份日志合计缩小约83%。通过检查点限制重放量与跨日志原子提交仍待实现。
